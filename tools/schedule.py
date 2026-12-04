@@ -174,17 +174,20 @@ def read_ocs(path, d0, d1):
 
 
 def ocs_slots(path, d0, d1):
-    # partidas por estado do slot: confirmado (OK), hora alternativa proposta, ainda sem slot (9999)
+    # movimentos (chegadas + partidas) por estado do slot: confirmado (OK), hora alternativa proposta, ainda sem slot (9999).
+    # Alternativa e sem slot divididos pelo código de resposta: R… = pista (runway), T… = terminal, resto = outros.
     import csv
-    c = {'ok': 0, 'alt': 0, 'none': 0}
+    c = {'u': 'mov', 'ok': 0, 'alt': 0, 'none': 0, 'altR': 0, 'altT': 0, 'altO': 0, 'noneR': 0, 'noneT': 0, 'noneO': 0}
     for r in csv.DictReader(open(path, encoding='utf-8-sig')):
-        if (r.get('TY OP') or '').strip()[:1] not in ('J', 'C', 'G') or (r.get('A/D') or '').strip() != 'D': continue
+        if (r.get('TY OP') or '').strip()[:1] not in ('J', 'C', 'G') or (r.get('A/D') or '').strip() not in ('A', 'D'): continue
         a, b = ocs_date(r['START DATE']), ocs_date(r['END DATE']); day = max(a, d0); n = 0
         while day <= min(b, d1):
             if str(day.isoweekday()) in (r.get('FREQ') or ''): n += 1
             day += dt.timedelta(days=1)
-        k = 'ok' if (r.get('CLEAR CODE') or '').strip() == 'OK' else 'none' if (r.get('TIME') or '').strip() == '9999' else 'alt'
+        cc = (r.get('CLEAR CODE') or '').strip().upper()
+        k = 'ok' if cc == 'OK' else 'none' if (r.get('TIME') or '').strip() == '9999' else 'alt'
         c[k] += n
+        if k != 'ok': c[k + ('R' if cc[:1] == 'R' else 'T' if cc[:1] == 'T' else 'O')] += n
     return c
 
 

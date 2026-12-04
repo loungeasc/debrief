@@ -775,10 +775,11 @@ THEME.apply();
    Debrief — notas de reuniões com companhias aéreas
    Tudo fica no dispositivo (IndexedDB). Nada é enviado para servidores.
    ===================================================================== */
-const APP_VERSION = '1.26.0';
+const APP_VERSION = '1.26.1';
 const DATALOADER = false; // importação com o Data Loader (CSV): desligada por agora, sem acesso API ao Salesforce
 // Novidades de cada versão (a mais recente primeiro). Aparecem num cartão depois de cada atualização e em Definições → Novidades.
 const NOVIDADES = [
+  { v: '1.26.1', data: '04/12/2026', itens: ['Schedule S27 provisório: o estado dos slots passa a contar movimentos (chegadas + partidas) e divide a hora alternativa e o «sem slot» pelo código do OCS: R (pista), T (terminal) e outros.'] },
   { v: '1.26.0', data: '26/11/2026', itens: ['Ficha da companhia: tocar no nome da companhia (nas Reuniões e nos Contactos) abre todas as reuniões que já houve com ela e os contactos associados, incluindo os do diretório Salesforce.', 'Histórico do Salesforce: as reuniões registadas no Salesforce passaram para o Debrief, com os eventos respetivos (Routes, CONNECT, IATA Slot Conference…), todas como exportadas.', 'Contactos: já não é possível ter dois contactos com o mesmo email; se acontecer, os dois juntam-se num só.'] },
   { v: '1.25.1', data: '23/11/2026', itens: ['Schedule: nas listas, a etiqueta do tipo de voo diz agora se é além do regular («+ Charter») ou se só há esse tipo («Só charter»).'] },
   { v: '1.25.0', data: '13/11/2026', itens: ['Schedule: novo separador «Países» ao lado de Destinos e Companhias, com a página de cada país (WF, destinos, companhias, movs e lugares; e a comparação entre épocas).', 'Nas diferenças da comparação (ao tocar nos quadrados) há também «Por país».', 'A pesquisa encontra países (ex.: Espanha) e as caixas de pesquisa têm uma cruz para limpar o texto.'] },
@@ -3491,7 +3492,10 @@ async function viewSchedule(code, code2) {
   const src = (ds) => `<p class="faint schsrc">WF = frequências semanais (partidas do Porto), nos destinos, companhias e voos. Movs = chegadas + partidas, nos totais; os lugares somam os dois sentidos. Fonte: ${esc(ds.data.file || 'Schedule Report')}${ds.data.src === 'OCS' ? ' (OCS, pedidos de slots)' : ''}.</p>`;
   // época provisória (pedidos de slots no OCS): aviso com o estado dos slots
   const prov = (...dss) => dss.filter((x) => x?.data?.prov).map((x) => { const sl = x.data.slots || {}; const t = (sl.ok || 0) + (sl.alt || 0) + (sl.none || 0) || 1; const pc = (v) => Math.round(((v || 0) / t) * 100);
-    return `<div class="schprov"><b>${x.season} provisório</b> · pedidos de slots no OCS (${esc((x.data.file || '').replace(/\.csv$/i, ''))}). ${pc(sl.ok)}% com slot confirmado, ${pc(sl.alt)}% com hora alternativa proposta, ${pc(sl.none)}% ainda sem slot. Vai mudar até ao início da época.</div>`; }).join('');
+    // sem slot e hora alternativa, divididos pelo código: R… pista (runway), T… terminal
+    const p1 = (v) => { const x = ((v || 0) / t) * 100; return !v ? '0%' : x < 0.1 ? '<0,1%' : x.toLocaleString('pt-PT', { maximumFractionDigits: 1 }) + '%'; };
+    const why = (k) => (sl[k + 'R'] == null ? '' : ` (${[['R', 'pista'], ['T', 'terminal'], ['O', 'outros']].filter(([c]) => sl[k + c]).map(([c, l]) => `${l}${c === 'O' ? '' : ' ' + c} ${p1(sl[k + c])}`).join(' · ')})`);
+    return `<div class="schprov"><b>${x.season} provisório</b> · pedidos de slots no OCS (${esc((x.data.file || '').replace(/\.csv$/i, ''))}). ${sl.u === 'mov' ? 'Movs: ' : ''}${pc(sl.ok)}% com slot confirmado, ${pc(sl.alt)}% com hora alternativa${why('alt')}, ${pc(sl.none)}% ainda sem slot${why('none')}. Vai mudar até ao início da época.</div>`; }).join('');
 
   const paint = () => {
     if (!SCH.has()) {
