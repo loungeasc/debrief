@@ -98,7 +98,7 @@ AIRPORTS = {
     'HRG': ('Hurghada', '', ''), 'IBZ': ('Ibiza', '', ''), 'KEF': ('Reiquiavique', 'Keflavík', 'Reykjavik Keflavik'),
     'LEI': ('Almería', '', 'Almeria'), 'LHR': ('Londres', 'Heathrow', 'London'), 'MAH': ('Menorca', '', 'Minorca Mahón'),
     'MIR': ('Monastir', '', ''), 'NAP': ('Nápoles', '', 'Naples Napoli'), 'NBE': ('Enfidha', '', 'Hammamet'),
-    'OLB': ('Olbia', '', 'Sardenha'), 'OST': ('Ostende', '', 'Oostende Bruges'), 'OUD': ('Oujda', '', ''),
+    'OLB': ('Olbia', '', 'Sardenha'), 'AHO': ('Alghero', '', 'Sardenha'), 'OST': ('Ostende', '', 'Oostende Bruges'), 'OUD': ('Oujda', '', ''),
     'PDV': ('Plovdiv', '', ''), 'PGF': ('Perpignan', '', ''), 'PMO': ('Palermo', '', 'Sicília'), 'REU': ('Reus', '', 'Tarragona'),
     'RNS': ('Rennes', '', ''), 'SCQ': ('Santiago de Compostela', '', 'Galiza'), 'SOF': ('Sófia', '', 'Sofia'),
     'SPU': ('Split', '', ''), 'TIA': ('Tirana', '', ''), 'TPS': ('Trapani', '', 'Sicília'), 'VIT': ('Vitória', '', 'Vitoria Gasteiz'),
@@ -123,7 +123,7 @@ COUNTRY_FIX = {'LWN': 'Armenia'}
 OCS_COUNTRY = {
     'ATL': 'United States of America', 'IAD': 'United States of America', 'PHL': 'United States of America', 'AYT': 'Turkey',
     'BOH': 'United Kingdom', 'EXT': 'United Kingdom', 'CMF': 'France', 'DOL': 'France', 'DTM': 'Germany', 'FDH': 'Germany',
-    'HEL': 'Finland', 'KLU': 'Austria', 'TRS': 'Italy',
+    'HEL': 'Finland', 'KLU': 'Austria', 'TRS': 'Italy', 'AHO': 'Italy',
 }
 
 
