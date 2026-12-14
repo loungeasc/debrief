@@ -650,6 +650,13 @@ details.setgrp .setbody{padding:0 14px 14px;border-top:1px solid var(--line);pad
 .kpill.kC{background:var(--warn-soft);color:var(--warn)}
 .kpill.kG{background:var(--accent-soft);color:var(--accent)}
 .schprov{font-size:12.5px;line-height:1.45;color:var(--ink-2);background:var(--warn-soft);border-radius:12px;padding:9px 12px;margin:0 0 12px}
+.schloglink{float:right;margin:-2px -4px 4px 8px;display:inline-flex;align-items:center;gap:4px;font-weight:600;color:var(--ink);background:var(--surface);border-radius:999px;padding:4px 10px;text-decoration:none;font-size:12.5px}
+.schlog>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;padding:2px 0}
+.schlog>summary::-webkit-details-marker{display:none}
+.schlog>summary::before{content:'▸';color:var(--ink-3);margin-right:2px}
+.schlog[open]>summary::before{content:'▾'}
+.schlogsum{margin-left:auto;font-size:13px}
+.schlognota{font-size:14px;margin:8px 0 10px;line-height:1.45}
 .schprov b{color:var(--warn)}
 .schsegs{display:flex;flex-direction:column;gap:6px;margin:0 0 12px}
 .schsegs .schseg{margin:0}
@@ -775,10 +782,11 @@ THEME.apply();
    Debrief — notas de reuniões com companhias aéreas
    Tudo fica no dispositivo (IndexedDB). Nada é enviado para servidores.
    ===================================================================== */
-const APP_VERSION = '1.26.1';
+const APP_VERSION = '1.27.0';
 const DATALOADER = false; // importação com o Data Loader (CSV): desligada por agora, sem acesso API ao Salesforce
 // Novidades de cada versão (a mais recente primeiro). Aparecem num cartão depois de cada atualização e em Definições → Novidades.
 const NOVIDADES = [
+  { v: '1.27.0', data: '14/12/2026', itens: ['Schedule S27 provisório: novo registo de alterações («Alterações», no aviso amarelo). Cada versão do OCS fica com o resumo do que mudou face à anterior: totais, rotas novas e que saem, WF que mudam e rotas com outro período.'] },
   { v: '1.26.1', data: '04/12/2026', itens: ['Schedule S27 provisório: o estado dos slots passa a contar movimentos (chegadas + partidas) e divide a hora alternativa e o «sem slot» pelo código do OCS: R (pista), T (terminal) e outros.'] },
   { v: '1.26.0', data: '26/11/2026', itens: ['Ficha da companhia: tocar no nome da companhia (nas Reuniões e nos Contactos) abre todas as reuniões que já houve com ela e os contactos associados, incluindo os do diretório Salesforce.', 'Histórico do Salesforce: as reuniões registadas no Salesforce passaram para o Debrief, com os eventos respetivos (Routes, CONNECT, IATA Slot Conference…), todas como exportadas.', 'Contactos: já não é possível ter dois contactos com o mesmo email; se acontecer, os dois juntam-se num só.'] },
   { v: '1.25.1', data: '23/11/2026', itens: ['Schedule: nas listas, a etiqueta do tipo de voo diz agora se é além do regular («+ Charter») ou se só há esse tipo («Só charter»).'] },
@@ -3495,7 +3503,8 @@ async function viewSchedule(code, code2) {
     // sem slot e hora alternativa, divididos pelo código: R… pista (runway), T… terminal
     const p1 = (v) => { const x = ((v || 0) / t) * 100; return !v ? '0%' : x < 0.1 ? '<0,1%' : x.toLocaleString('pt-PT', { maximumFractionDigits: 1 }) + '%'; };
     const why = (k) => (sl[k + 'R'] == null ? '' : ` (${[['R', 'pista'], ['T', 'terminal'], ['O', 'outros']].filter(([c]) => sl[k + c]).map(([c, l]) => `${l}${c === 'O' ? '' : ' ' + c} ${p1(sl[k + c])}`).join(' · ')})`);
-    return `<div class="schprov"><b>${x.season} provisório</b> · pedidos de slots no OCS (${esc((x.data.file || '').replace(/\.csv$/i, ''))}). ${sl.u === 'mov' ? 'Movs: ' : ''}${pc(sl.ok)}% com slot confirmado, ${pc(sl.alt)}% com hora alternativa${why('alt')}, ${pc(sl.none)}% ainda sem slot${why('none')}. Vai mudar até ao início da época.</div>`; }).join('');
+    const nlog = (x.data.log || []).length;
+    return `<div class="schprov">${nlog > 1 ? `<a class="schloglink" href="#/schedule/log">${ico('list', 'sm')} Alterações <span class="faint">${nlog - 1}</span></a>` : ''}<b>${x.season} provisório</b> · pedidos de slots no OCS (${esc((x.data.file || '').replace(/\.csv$/i, ''))}). ${sl.u === 'mov' ? 'Movs: ' : ''}${pc(sl.ok)}% com slot confirmado, ${pc(sl.alt)}% com hora alternativa${why('alt')}, ${pc(sl.none)}% ainda sem slot${why('none')}. Vai mudar até ao início da época.</div>`; }).join('');
 
   const paint = () => {
     if (!SCH.has()) {
@@ -3505,6 +3514,7 @@ async function viewSchedule(code, code2) {
     }
     if (code === 'c' && code2) return paintAirline(code2.toUpperCase());
     if (code === 'p' && code2) { let k = code2; try { k = decodeURIComponent(code2); } catch (er) {} return paintCountry(k); }
+    if (code === 'log') return paintLog();
     if (code) return paintAirport(code.toUpperCase());
     return paintList();
   };
@@ -3604,6 +3614,35 @@ async function viewSchedule(code, code2) {
         <div class="schbars-h">Frequências semanais (WF) · <i class="lg a"></i>${A.season} <i class="lg b"></i>${B.season}</div>${schBars(A, x?.wk || Array(A.data.nw).fill(0), y?.wk || Array(B.data.nw).fill(0), B)}</div>
       ${cs.length ? `<div class="group-h schleg">Companhias <span><i class="dot on"></i>todas as semanas <i class="dot some"></i>algumas</span></div><div class="schcards">${cs.map((z) => { const al = SCH.al(z.c, A); return schCmpCard(al.name, [al.iata, z.c].filter(Boolean).join(' · '), badge(al.iata || z.c), z.ra, z.rb, A, B, '#/schedule/c/' + z.c); }).join('')}</div>` : ''}
       ${schPontuais([...(x?.pon || []).map((r) => ({ ...r, _s: A.season })), ...(y?.pon || []).map((r) => ({ ...r, _s: B.season }))], A)}${src(A)}</div>`;
+  };
+
+  // registo de alterações de uma época provisória: uma entrada por versão do OCS (a mais recente primeiro)
+  const paintLog = () => {
+    const c = SCH.ctx();
+    const ds = [c.A, c.B].find((x) => x?.data?.prov && x.data.log?.length) || SCH.seasons().reverse().find((x) => x.data.prov && x.data.log?.length);
+    const head = (t, sub) => `<div class="top"><button class="ibtn" data-back aria-label="Voltar">${ico('back')}</button><h1>${t}<small>${sub}</small></h1></div>`;
+    if (!ds) { view.innerHTML = `<div class="page schpage">${head('Alterações', 'Schedule')}${none('Sem registo de alterações', 'O registo aparece quando há mais do que uma versão do OCS carregada.')}</div>`; return; }
+    const L = ds.data.log.slice().reverse();
+    const n0 = (v) => (v || 0).toLocaleString('pt-PT');
+    const at = (s) => { const d = parseLocal(s); return d ? `${d.toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' }).replace('.', '')} · ${s.slice(11, 16)}` : s; };
+    const pctNone = (sl) => { const t = (sl.ok || 0) + (sl.alt || 0) + (sl.none || 0); return t ? ((sl.none / t) * 100).toLocaleString('pt-PT', { maximumFractionDigits: 1 }) + '%' : '—'; };
+    const kp = (v, dv, l, fmt = n0) => `<div><b>${fmt(v)}</b>${dv == null ? '' : schDelta(v, v - dv, { word: false })}<span>${l}</span></div>`;
+    const rrow = (x, right) => `<a class="row schrow" href="#/schedule/${esc(x[0])}"><span class="iata sm">${esc(x[0])}</span><div class="main"><div class="t">${esc(x[2])}</div><div class="s">${esc(x[3])}</div></div>${right}</a>`;
+    const grp = (t, list, right) => (list && list.length ? `<div class="group-h">${t} <span class="faint">${list.length}</span></div><div class="list">${list.map((x) => rrow(x, right(x))).join('')}</div>` : '');
+    const one = (e, i) => {
+      const d = e.d || null; const sl = e.slots || {};
+      const body = `${e.nota ? `<p class="schlognota">${esc(e.nota)}</p>` : ''}
+        <div class="schkpis in">${kp(e.tot.wf, d?.wf, 'WF')}${kp(e.tot.mv, d?.mv, 'movs na época')}${kp(e.tot.s, d?.s, 'lugares', kNum)}</div>
+        <p class="faint" style="font-size:13px;margin:8px 0 4px">${n0(e.tot.dest)} destinos · ${n0(e.tot.cias)} companhias · sem slot ${pctNone(sl)}${sl.noneR != null ? ` (pista R ${n0(sl.noneR)} · terminal T ${n0(sl.noneT)} movs)` : ''}</p>
+        ${e.first ? '<p class="faint" style="font-size:14px">Primeira versão: ponto de partida do registo.</p>' : ''}
+        ${grp('Rotas novas', e.novas, (x) => `<div class="schn"><b>${x[4] || 'pontual'}</b><span>${x[4] ? 'WF' : ''}</span></div>`)}
+        ${grp('Rotas que saem', e.saem, (x) => `<div class="schn"><b class="z">0</b><span class="dlt down">−${x[4] || x[5]}</span></div>`)}
+        ${grp('Mudam as WF', e.wf, (x) => `<div class="schn"><b>${x[5]}</b>${schDelta(x[5], x[4], { word: false })}<span class="was">antes ${x[4]}</span></div>`)}
+        ${grp('Mesmas WF, outro período (movs na época)', e.mv, (x) => `<div class="schn"><b>${n0(x[5])}</b>${schDelta(x[5], x[4], { word: false })}<span class="was">antes ${n0(x[4])}</span></div>`)}
+        ${!e.first && !(e.novas?.length || e.saem?.length || e.wf?.length || e.mv?.length) ? '<p class="faint" style="font-size:14px">Sem mudanças nas rotas; só no estado dos slots.</p>' : ''}`;
+      return `<details class="sec schlog" ${i === 0 ? 'open' : ''}><summary><b>${esc(at(e.at))}</b> <span class="faint">${esc((e.file || '').replace(/\.csv$/i, ''))}</span>${d ? ` <span class="schlogsum">${schDelta(e.tot.wf, e.tot.wf - d.wf, { word: false })} WF · ${schDelta(e.tot.mv, e.tot.mv - d.mv, { word: false })} movs</span>` : ''}</summary>${body}</details>`;
+    };
+    view.innerHTML = `<div class="page schpage">${head(`Alterações ao ${esc(ds.season)}`, `${L.length} ${L.length === 1 ? 'versão' : 'versões'} do OCS · a mais recente primeiro`)}${L.map(one).join('')}<p class="faint schsrc">Cada entrada compara a versão com a anterior. WF = frequências semanais (partidas); movs = chegadas + partidas na época.</p></div>`;
   };
 
   const paintCountry = (k) => {

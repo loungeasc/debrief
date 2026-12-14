@@ -61,6 +61,8 @@ Nos destinos, companhias e voos conta-se a frequência semanal (WF, partidas do 
 
 Os dados vêm do relatório «Schedule Report By Day» (xlsx), resumidos com `tools/schedule.py` e gravados em `crm_referencia` (chave `schedule:<época>`) pela função `debrief-schedule`, só com login; ficam guardados no dispositivo para funcionar sem rede. Nunca ficam neste repositório. Para uma época nova: `python3 -I tools/schedule.py relatorio.xlsx S27 2027-03-28 2027-10-30 > s27.json` e envia o JSON para `debrief-schedule`.
 
+Época provisória (OCS): a cada versão nova, junta o registo de alterações com `python3 -I tools/schedule_log.py anterior.json novo.json --nota "resumo" > s27.json` (o registo viaja no próprio JSON e aparece em Schedule → «Alterações»).
+
 ## Definições
 
 Em cima: a conta (sincronizar, sair), o teu nome e o **Aspeto** (Claro, Escuro ou Sistema; guardado só neste dispositivo). O resto está em grupos que abres quando precisas: Agenda, Eventos, Temas das reuniões, Salesforce (endereço, Subject, Scope e contas das companhias), Diretório Salesforce, Inteligência artificial e Dados e cópias.
