@@ -786,10 +786,11 @@ THEME.apply();
    Debrief — notas de reuniões com companhias aéreas
    Tudo fica no dispositivo (IndexedDB). Nada é enviado para servidores.
    ===================================================================== */
-const APP_VERSION = '1.27.2';
+const APP_VERSION = '1.27.3';
 const DATALOADER = false; // importação com o Data Loader (CSV): desligada por agora, sem acesso API ao Salesforce
 // Novidades de cada versão (a mais recente primeiro). Aparecem num cartão depois de cada atualização e em Definições → Novidades.
 const NOVIDADES = [
+  { v: '1.27.3', data: '16/12/2026', itens: ['Schedule S27 provisório: a divisão pista / terminal / outros passa a ser em % de cada quadrado (por exemplo, dos movs com hora alternativa) e não do total.'] },
   { v: '1.27.2', data: '16/12/2026', itens: ['Schedule S27 provisório: aviso do estado dos slots mais fácil de ler: três quadrados (confirmado, hora alternativa, sem slot) com a divisão pista / terminal / outros, e a versão do OCS com data, hora e fuso (UTC ou local).'] },
   { v: '1.27.0', data: '14/12/2026', itens: ['Schedule S27 provisório: novo registo de alterações («Alterações», no aviso amarelo). Cada versão do OCS fica com o resumo do que mudou face à anterior: totais, rotas novas e que saem, WF que mudam e rotas com outro período.'] },
   { v: '1.26.1', data: '04/12/2026', itens: ['Schedule S27 provisório: o estado dos slots passa a contar movimentos (chegadas + partidas) e divide a hora alternativa e o «sem slot» pelo código do OCS: R (pista), T (terminal) e outros.'] },
@@ -3506,10 +3507,10 @@ async function viewSchedule(code, code2) {
   // época provisória (pedidos de slots no OCS): aviso com o estado dos slots (barra + 3 linhas)
   const prov = (...dss) => dss.filter((x) => x?.data?.prov).map((x) => { const sl = x.data.slots || {}; const t = (sl.ok || 0) + (sl.alt || 0) + (sl.none || 0) || 1;
     const p = (v) => ((v || 0) / t) * 100;
-    const p1 = (v) => { const x = p(v); return !v ? '0%' : x < 0.1 ? '<0,1%' : x.toLocaleString('pt-PT', { maximumFractionDigits: 1 }) + '%'; };
+    const p1 = (v, tt) => { const x = tt ? ((v || 0) / tt) * 100 : p(v); return !v ? '0%' : x < 0.1 ? '<0,1%' : x.toLocaleString('pt-PT', { maximumFractionDigits: 1 }) + '%'; };
     const p0 = (v) => { const x = p(v); return !v ? '0%' : x < 1 ? '<1%' : Math.round(x) + '%'; };
-    // alternativa e sem slot, divididos pelo código: R… pista (runway), T… terminal
-    const why = (k) => (sl[k + 'R'] == null ? '' : [['R', 'pista'], ['T', 'terminal'], ['O', 'outros']].filter(([c]) => sl[k + c]).map(([c, l]) => `${l} ${p1(sl[k + c])}`).join(' · '));
+    // alternativa e sem slot, divididos pelo código (R… pista, T… terminal), em % do próprio estado (ex.: dos 25% com hora alternativa)
+    const why = (k) => (sl[k + 'R'] == null ? '' : [['R', 'pista'], ['T', 'terminal'], ['O', 'outros']].filter(([c]) => sl[k + c]).map(([c, l]) => `${l} ${p1(sl[k + c], sl[k])}`).join(' · '));
     // versão do OCS a partir do nome: OPOS27_16DEC26_1540[_LT]
     const fn = (x.data.file || '').replace(/\.csv$/i, ''); const m = fn.match(/_(\d{2})([A-Z]{3})(\d{2})_(\d{2})(\d{2})(_LT)?$/i);
     const MES = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
