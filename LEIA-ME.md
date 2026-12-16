@@ -65,7 +65,7 @@ Os dados vêm do relatório «Schedule Report By Day» (xlsx), resumidos com `to
 
 Voos à venda (OAG): `python3 -I tools/schedule_oag.py s27.json oag.csv > s27_oag.json` junta a cada rota regular os movs à venda no OAG (marca «À venda» no Schedule). O CSV do OAG tem uma linha por companhia e sentido; fica só no Supabase, dentro do JSON da época.
 
-Pedidos sem slot: `python3 tools/schedule_blk.py s27_oag.json OPOS27_x.csv --cap 26 > s27.json` (depois do OAG) junta a cada rota com movs sem slot os voos que enchem a pista nessa faixa horária (regra assumida: 26 movs em qualquer janela de 60 minutos) e a conta «só com o que está no OAG».
+Pedidos sem slot: `python3 tools/schedule_blk.py s27_oag.json OPOS27_x.csv > s27.json` (depois do OAG) junta a cada rota com movs sem slot os voos que enchem a pista nessa faixa horária e a conta «só com o que está no OAG». Os limites declarados da época (pista e terminal) estão no início do script (`CAP`); mudam de época para época.
 
 ## Definições
 

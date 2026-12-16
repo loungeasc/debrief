@@ -644,6 +644,7 @@ details.setgrp .setbody{padding:0 14px 14px;border-top:1px solid var(--line);pad
 .schclsnote{font-size:12.5px;color:var(--ink-2);margin:-4px 2px 10px}
 .schalnote{margin:0 2px 12px;font-size:13.5px}
 .schalnote b{color:var(--ink)}
+.schblkwhy{font-size:13px;line-height:1.5;color:var(--ink);margin:6px 0 2px}
 .linkbtn{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
 .kpills{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
 .kpills:empty{display:none}
@@ -791,10 +792,11 @@ THEME.apply();
    Debrief — notas de reuniões com companhias aéreas
    Tudo fica no dispositivo (IndexedDB). Nada é enviado para servidores.
    ===================================================================== */
-const APP_VERSION = '1.30.0';
+const APP_VERSION = '1.30.1';
 const DATALOADER = false; // importação com o Data Loader (CSV): desligada por agora, sem acesso API ao Salesforce
 // Novidades de cada versão (a mais recente primeiro). Aparecem num cartão depois de cada atualização e em Definições → Novidades.
 const NOVIDADES = [
+  { v: '1.30.1', data: '16/12/2026', itens: ['Schedule S27, «Pedidos sem slot»: a conta passa a usar todos os limites declarados do Porto (26 movs e 16 chegadas por 60 min, 7 movs e 4 chegadas por 15 min, 4 movs por 5 min, e o terminal) e cada linha diz que limites são atingidos.'] },
   { v: '1.30.0', data: '16/12/2026', itens: ['Schedule S27: na página de um destino (por exemplo Delta → Atlanta), o fundo do ecrã mostra os «Pedidos sem slot»: por dia e hora pedida, em quantas datas a pista está cheia (26 movs por hora), que voos ocupam essa faixa e se estão no OAG. Diz também se, só com os voos que estão no OAG, haveria espaço.'] },
   { v: '1.29.1', data: '16/12/2026', itens: ['Schedule S27: a marca «À venda» passa a chamar-se «OAG» (OAG, OAG 43%, Não está no OAG).'] },
   { v: '1.29.0', data: '16/12/2026', itens: ['Schedule S27: nova marca «À venda» em cada rota regular, com base no OAG. Verde: à venda. Laranja: só parte dos movs pedidos está à venda (com a percentagem). Vermelho: tem pedido de slots mas não está à venda. O cartão da rota mostra os números.'] },
@@ -3408,25 +3410,29 @@ function schSale(r) {
 // pedidos sem slot de uma rota e os voos que enchem a pista nessa faixa horária (r.blk, do schedule_blk.py)
 function schBlk(routes, ds) {
   const rs = (routes || []).filter((r) => r.blk?.length); if (!rs.length) return '';
-  const cap = ds.data.cap || 26; const tz = /_LT(\.csv)?$/i.test(ds.data.file || '') ? 'hora local' : 'UTC';
+  const C = typeof ds.data.cap === 'object' && ds.data.cap ? ds.data.cap : { M60: ds.data.cap || 26 };
+  const RL = { M60: (v) => `${v} movs em 60 min`, A60: (v) => `${v} chegadas em 60 min`, M15: (v) => `${v} movs em 15 min`, A15: (v) => `${v} chegadas em 15 min`, M5: (v) => `${v} movs em 5 min`, PA: (v) => `terminal, ${v.toLocaleString('pt-PT')} lugares a chegar em 60 min`, PD: (v) => `terminal, ${v.toLocaleString('pt-PT')} lugares a partir em 60 min` };
+  const rl = (k) => (RL[k] ? RL[k](C[k]) : k);
+  const tz = /_LT(\.csv)?$/i.test(ds.data.file || '') ? 'hora local' : 'UTC';
   const hm = (t) => `${t.slice(0, 2)}:${t.slice(2)}`; const n0 = (v) => v.toLocaleString('pt-PT');
   const pill = (k, pct) => (k === 'N' ? '<span class="kpill sN">Não está no OAG</span>' : k === 'P' ? `<span class="kpill sP">OAG ${pct}%</span>` : k === 'Y' ? '<span class="kpill sY">OAG</span>' : '');
   return rs.map((r) => {
     const al = SCH.al(r.c, ds); const T = r.blk.reduce((a, g) => a + g[3], 0), F = r.blk.reduce((a, g) => a + g[4], 0), O = r.blk.reduce((a, g) => a + g[5], 0);
-    const verdict = !F ? `Pela regra de ${cap} movs por hora na pista, as horas pedidas cabem: a falta de slot terá outra razão.`
+    const verdict = !F ? `As horas pedidas cabem nos limites declarados: a falta de slot terá outra razão.`
       : !O ? `<b>Só com os voos que estão no OAG, haveria espaço para todos estes pedidos.</b>`
-      : `Só com os voos que estão no OAG, continuava a faltar espaço em <b>${n0(O)}</b> ${O === 1 ? 'mov' : 'movs'} (${Math.round((O / T) * 100)}%).`;
+      : `Só com os voos que estão no OAG, continuava a faltar espaço em <b>${n0(O)}</b> (${Math.round((O / T) * 100)}%): libertava ${n0(F - O)}.`;
     const groups = r.blk.map((g) => {
-      const [ad, wd, req, n, full, oagfull, by, more] = g;
+      const [ad, wd, req, n, full, oagfull, by, more, why] = g;
+      const whyH = why && Object.keys(why).length ? `<p class="schblkwhy">Limites atingidos: ${Object.entries(why).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${rl(k)} <span class="faint">(${v} ${v === 1 ? 'data' : 'datas'})</span>`).join(' · ')}</p>` : '';
       const rows = by.map((b) => { const bl = SCH.al(b[3], ds); const ap = SCH.apInfo(b[2]);
         return `<a class="row schrow" href="#/schedule/${esc(b[2])}/${encodeURIComponent(b[3])}">${badge(bl.iata || b[3], true)}<div class="main"><div class="t">${esc(b[0])} · ${esc(ap.city || b[2])}</div><div class="s">${b[1] === 'A' ? 'chega' : 'parte'} ${hm(b[4])} · ${esc(bl.name)}</div><div class="kpills">${pill(b[6], b[7])}</div></div><div class="schn"><b>${b[5]}</b><span>${b[5] === 1 ? 'data' : 'datas'}</span></div></a>`; }).join('');
-      const body = !full ? `<p class="faint" style="font-size:13.5px;margin:6px 0">A hora pedida cabe na regra de ${cap} movs por hora em todas as datas.</p>`
-        : `<p class="faint" style="font-size:13px;margin:6px 0">Voos com slot nas janelas de 60 minutos que ficam cheias (primeiro os que não estão, ou só em parte, no OAG):</p><div class="list">${rows}</div>${more ? `<p class="faint" style="font-size:13px;margin:6px 2px">e mais ${more} ${more === 1 ? 'voo' : 'voos'} com tudo no OAG.</p>` : ''}`;
+      const body = !full ? `<p class="faint" style="font-size:13.5px;margin:6px 0">A hora pedida cabe nos limites declarados em todas as datas.</p>`
+        : `${whyH}<p class="faint" style="font-size:13px;margin:6px 0">Voos com slot nas janelas que ficam cheias (primeiro os que não estão, ou só em parte, no OAG):</p><div class="list">${rows}</div>${more ? `<p class="faint" style="font-size:13px;margin:6px 2px">e mais ${more} ${more === 1 ? 'voo' : 'voos'} com tudo no OAG.</p>` : ''}`;
       return `<details class="sec schlog"><summary><b>${DOW[wd][1]} · ${ad === 'A' ? 'chegada' : 'partida'} ${hm(req)}</b> <span class="schlogsum">${full ? `sem espaço em ${full} de ${n} datas` : `cabe nas ${n} datas`}${full ? ` · só OAG: ${oagfull ? `faltava em ${oagfull}` : 'cabia'}` : ''}</span></summary>${body}</details>`;
     }).join('');
     return `<div class="group-h">Pedidos sem slot · ${esc(al.name)}</div>
-      <p class="schsum"><b>${n0(T)}</b> movs sem slot. Pela regra de ${cap} movs por hora na pista, a hora pedida não cabe em <b>${n0(F)}</b>. ${verdict}</p>${groups}
-      <p class="faint schsrc" style="margin-top:8px">Estimativa: no máximo ${cap} movs (chegadas + partidas) em qualquer janela de 60 minutos; horas em ${tz}. «Só OAG»: cada voo com slot conta pela parte da sua rota que está no OAG (charters e carga contam sempre).</p>`;
+      <p class="schsum"><b>${n0(T)}</b> movs sem slot. Pelos limites declarados da pista e do terminal, a hora pedida não cabe em <b>${n0(F)}</b>. ${verdict}</p>${groups}
+      <p class="faint schsrc" style="margin-top:8px">Estimativa com os limites declarados (${Object.keys(C).map(rl).join('; ')}), em janelas deslizantes de 5 minutos; a placa não entra na conta. Horas em ${tz}. «Só OAG»: cada voo com slot conta pela parte da sua rota que está no OAG (charters e carga contam sempre).</p>`;
   }).join('');
 }
 function schRouteLines(r, ds) {
