@@ -805,10 +805,11 @@ THEME.apply();
    Debrief — notas de reuniões com companhias aéreas
    Tudo fica no dispositivo (IndexedDB). Nada é enviado para servidores.
    ===================================================================== */
-const APP_VERSION = '1.34.1';
+const APP_VERSION = '1.34.2';
 const DATALOADER = false; // importação com o Data Loader (CSV): desligada por agora, sem acesso API ao Salesforce
 // Novidades de cada versão (a mais recente primeiro). Aparecem num cartão depois de cada atualização e em Definições → Novidades.
 const NOVIDADES = [
+  { v: '1.34.2', data: '16/12/2026', itens: ['Schedule S27, «Slots por data»: na lista dos voos que ocupam a faixa, a hora à direita passa a dizer «slot», e a marca «OAG a outra hora» mostra a hora a que o voo está à venda (por exemplo «À venda às 13:45»).'] },
   { v: '1.34.1', data: '16/12/2026', itens: ['Schedule S27, «Slots por data»: tocar num quadrado verde mostra, para cada voo desse dia, a hora pedida, a hora atribuída, a diferença e o código do OCS.'] },
   { v: '1.34.0', data: '16/12/2026', itens: ['Schedule S27: o mapa «Slots por data» aparece agora em todos os destinos, mesmo quando todos os voos têm slot. O verde separa-se em dois: cheio para slot confirmado, só contorno para hora alternativa.'] },
   { v: '1.33.1', data: '16/12/2026', itens: ['Schedule S27, mapa dos pedidos sem slot: nova marca «OAG a outra hora», para os voos que estão à venda nesse dia mas a mais de 2 horas da hora do slot (antes apareciam como «Não está no OAG»).'] },
@@ -3460,7 +3461,7 @@ function schBlk(routes, ds) {
       : `Todos os dias pedidos têm slot${cnt('a') ? `: ${n0(cnt('s'))} com slot confirmado e <b>${n0(cnt('a'))}</b> com hora alternativa` : ' confirmado'}.`;
     return `<div class="group-h">Slots por data · ${esc(al.name)}</div>
       <p class="schsum">${sum}</p>${maps}
-      ${T ? '' : '<!--'}<p class="faint schsrc" style="margin-top:8px">Estimativa com os limites declarados (${Object.keys(C).map(rl).join('; ')}), em janelas deslizantes de 5 minutos; a placa não entra na conta. Horas em ${tz}. ${ds.data.oag?.detail ? '«Só OAG»: um voo com slot só conta nas datas em que tem um voo à venda no OAG (mesma companhia, rota e sentido, hora pedida mais próxima, até 2 horas); charters e carga contam sempre. «OAG a outra hora»: a companhia vende o voo nesse dia, mas a mais de 2 horas da hora do slot; nessa faixa não conta.' : '«Só OAG»: cada voo com slot conta pela parte da sua rota que está no OAG (charters e carga contam sempre).'}</p>${T ? '' : '-->'}`;
+      ${T ? '' : '<!--'}<p class="faint schsrc" style="margin-top:8px">Estimativa com os limites declarados (${Object.keys(C).map(rl).join('; ')}), em janelas deslizantes de 5 minutos; a placa não entra na conta. Horas em ${tz}. ${ds.data.oag?.detail ? '«Só OAG»: um voo com slot só conta nas datas em que tem um voo à venda no OAG (mesma companhia, rota e sentido, hora pedida mais próxima, até 2 horas); charters e carga contam sempre. A hora à direita é a do slot (OCS). «À venda às…»: a companhia vende o voo nesse dia a essa hora, a mais de 2 horas da hora do slot; nessa faixa não conta.' : '«Só OAG»: cada voo com slot conta pela parte da sua rota que está no OAG (charters e carga contam sempre).'}</p>${T ? '' : '-->'}`;
   }).join('');
 }
 // detalhe de um quadrado do mapa: os voos com slot que enchem a faixa pedida nessa data
@@ -3487,7 +3488,7 @@ function schHmDetail(ri, ad, wd, w) {
     const sold = (b) => (!b[6] ? null : bit(b[9]));
     const ord = (b) => (sold(b) === false ? (bit(b[10]) ? 1 : 0) : sold(b) === null ? 2 : 3);
     const rows = by.slice().sort((p, q) => ord(p) - ord(q) || p[4].localeCompare(q[4])).map((b) => { const bl = SCH.al(b[3], ds); const ap = SCH.apInfo(b[2]); const sd = sold(b);
-      return `<a class="row schrow" href="#/schedule/${esc(b[2])}/${encodeURIComponent(b[3])}">${badge(bl.iata || b[3], true)}<div class="main"><div class="t">${esc(b[0])} · ${esc(ap.city || b[2])}</div><div class="s">${esc(bl.name)}</div><div class="kpills">${sd === false ? (bit(b[10]) ? '<span class="kpill sP" title="Há um voo desta companhia para este destino à venda neste dia, mas a mais de 2 horas da hora pedida no OCS">OAG a outra hora</span>' : '<span class="kpill sN">Não está no OAG</span>') : sd ? '<span class="kpill sY">OAG</span>' : '<span class="kpill">Charter, carga ou outro</span>'}</div></div><div class="schn"><b>${hm(b[4])}</b><span>${b[1] === 'A' ? 'chega' : 'parte'}</span></div></a>`; }).join('');
+      return `<a class="row schrow" href="#/schedule/${esc(b[2])}/${encodeURIComponent(b[3])}">${badge(bl.iata || b[3], true)}<div class="main"><div class="t">${esc(b[0])} · ${esc(ap.city || b[2])}</div><div class="s">${esc(bl.name)}</div><div class="kpills">${sd === false ? (bit(b[10]) ? `<span class="kpill sP" title="Há um voo desta companhia para este destino à venda neste dia, mas a mais de 2 horas da hora do slot">${b[11] ? `À venda às ${hm(b[11])}` : 'À venda a outra hora'}</span>` : '<span class="kpill sN">Não está no OAG</span>') : sd ? '<span class="kpill sY">OAG</span>' : '<span class="kpill">Charter, carga ou outro</span>'}</div></div><div class="schn"><b>${hm(b[4])}</b><span>slot · ${b[1] === 'A' ? 'chega' : 'parte'}</span></div></a>`; }).join('');
     const nN = by.filter((b) => sold(b) === false).length;
     return `<div class="group-h">${when} · ${dir} ${hm(g[2])}</div>
       <p class="schsum">${ch === '1' ? 'Sem espaço; <b>cabia só com os voos que estão no OAG</b>.' : 'Sem espaço, mesmo só com os voos que estão no OAG.'} Limites atingidos: ${rules.join(' · ')}.</p>

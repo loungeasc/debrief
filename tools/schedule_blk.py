@@ -16,7 +16,7 @@ A placa (39 posições) não entra na conta.
 Todas as rotas ficam com o mapa  hm  (ver abaixo). Cada rota com movs sem slot fica também com  blk = [grupo, ...], um grupo por sentido, dia da semana e hora pedida:
   [A/D, dia (0=seg), 'HHMM' pedida, nº de datas, datas sem espaço hoje, datas sem espaço só com o que está no OAG,
    [[voo, A/D, aeroporto, companhia (ICAO), 'HHMM', nº de datas em que pesa, marca OAG ('Y','P','N' ou ''), % no OAG,
-     semanas em que pesa, semanas em que pesa e está à venda, (semanas em que está à venda mas a outra hora)], ...], 0,
+     semanas em que pesa, semanas em que pesa e está à venda, (semanas em que está à venda mas a outra hora, 'HHMM' a que está à venda)], ...], 0,
    {regra: semanas em que essa regra não deixa caber}, semanas com pedido]      regras: M60 A60 M15 A15 M5 PA PD
 «Semanas» é um número: o bit w (1, 2, 4, 8…) está ligado se for a semana w da época (cada grupo é um só dia da semana).
 com  hs = [[voo, A/D, dia, 'HHMM' pedida, 'HHMM' atribuída, código ('' = OK), semanas], ...]  (os slots atribuídos) e com  hm = {'A': [7 linhas], 'D': [7 linhas]}  — um mapa por sentido, uma linha por dia da semana (seg…dom) e um carácter por semana da época:
@@ -65,7 +65,7 @@ def oag_sold(ocs, oagf, d0, d1):
             if str(x.isoweekday()) in r.get('FREQ', ''): req[(OGRP.get(c, c), r.get('L/N') or r.get('O/D', ''), r['A/D'])].append(((x - E0).days * 1440 + hm(t), i, x))
             x += dt.timedelta(days=1)
     import bisect
-    sold = set(); other = set()      # other: há voo à venda nesse dia, mas a mais de TOL minutos da hora pedida
+    sold = set(); other = {}         # other: há voo à venda nesse dia, mas a mais de TOL minutos da hora pedida
     for k, rs in req.items():
         os_ = sorted(oag.get(k, []));
         if not os_: continue
@@ -78,7 +78,9 @@ def oag_sold(ocs, oagf, d0, d1):
                 pairs += [(abs(os_[b] - m), a, b) for b in range(lo, hi) if b not in ub]
             for df, a, b in sorted(pairs):
                 if a in ua or b in ub: continue
-                ua.add(a); ub.add(b); out.add((rs[a][1], rs[a][2]))
+                ua.add(a); ub.add(b)
+                if out is sold: sold.add((rs[a][1], rs[a][2]))
+                else: other[(rs[a][1], rs[a][2])] = '%02d%02d' % divmod(os_[b] % 1440, 60)   # hora à venda (no fuso do OCS)
     return sold, other
 
 
@@ -90,7 +92,7 @@ def main(season, ocs, oagf=None):
     want = collections.defaultdict(dict)      # (cia, aeroporto, A/D, dia, hora pedida) -> {data: lugares}
     rheld = collections.defaultdict(lambda: collections.defaultdict(dict))  # (cia, aeroporto) -> A/D -> {data com slot: 's' ou 'a'}
     wk0 = dt.date.fromisoformat(d['wk0']); hser = {}
-    sold, other = oag_sold(ocs, oagf, d0, d1) if oagf else (None, set())
+    sold, other = oag_sold(ocs, oagf, d0, d1) if oagf else (None, {})
     for li, r in enumerate(csv.DictReader(open(ocs, encoding='utf-8-sig'))):
         r = {k.strip(): (v or '').strip() for k, v in r.items() if k}
         sn = r.get('SERVICE NUMBER', '')
@@ -124,7 +126,7 @@ def main(season, ocs, oagf=None):
                 if ch == 'a' or x not in rheld[(c, ap)][r['A/D']]: rheld[(c, ap)][r['A/D']][x] = ch
         for x in days:
             wx = (1.0 if (li, x) in sold else 0.0) if (sold is not None and ty in 'JG') else w
-            held[x].append((m, ' '.join(sn.split()), r['A/D'], ap, c, wx, k, 1 if (li, x) in other else 0, seats))
+            held[x].append((m, ' '.join(sn.split()), r['A/D'], ap, c, wx, k, other.get((li, x), ''), seats))
     blk = collections.defaultdict(list)
     wk0 = dt.date.fromisoformat(d['wk0']); nw = d['nw']; hmap = {}
     def cell(k, ad, x, ch):
@@ -133,7 +135,7 @@ def main(season, ocs, oagf=None):
         if 0 <= w < nw and '.sa012'.index(ch) > '.sa012'.index(m[w]): m[w] = ch
     for (c, ap, ad, wd, req), dates in want.items():
         t = int(req[:2]) * 60 + int(req[2:]) // 5 * 5; full = oagfull = 0; who = collections.Counter(); whos = collections.Counter(); why = collections.Counter()
-        wm = collections.Counter(); wsm = collections.Counter(); wom = collections.Counter(); dm = 0
+        wm = collections.Counter(); wsm = collections.Counter(); wom = collections.Counter(); womt = collections.defaultdict(collections.Counter); dm = 0
         for x, seats in dates.items():
             hs = held.get(x, []); hit = set(); oag = False; bit = 1 << max(0, (x - wk0).days // 7); dm |= bit
             for rule, (span, dirs, what) in RULES.items():
@@ -152,7 +154,7 @@ def main(season, ocs, oagf=None):
                     kk = (h[1], h[2], h[3], h[4], '%02d%02d' % divmod(h[0], 60), h[6]); who[kk] += 1; whos[kk] += h[5]
                     wm[kk] |= bit
                     if h[5] > 1 - 1e-9: wsm[kk] |= bit
-                    if h[7]: wom[kk] |= bit
+                    if h[7]: wom[kk] |= bit; womt[kk][h[7]] += 1
             if oag: oagfull += 1
             cell((c, ap), ad, x, '2' if oag else '1' if hit else '0')
         def mark(kk):
@@ -160,7 +162,7 @@ def main(season, ocs, oagf=None):
             pct = round(100 * whos[kk] / who[kk])
             return ('N' if whos[kk] < 1e-9 else 'Y' if (whos[kk] > who[kk] - 1e-9 if sold is not None else pct >= 90) else 'P'), pct
         rank = sorted(who.items(), key=lambda kv: ({'N': 0, 'P': 1, '': 2, 'Y': 3}[mark(kv[0])[0]], -kv[1], kv[0][4]))
-        by = [[k[0], k[1], k[2], k[3], k[4], n, *mark(k), wm[k], wsm[k]] + ([wom[k]] if wom[k] else []) for k, n in rank]
+        by = [[k[0], k[1], k[2], k[3], k[4], n, *mark(k), wm[k], wsm[k]] + ([wom[k], womt[k].most_common(1)[0][0]] if wom[k] else []) for k, n in rank]
         blk[(c, ap)].append([ad, wd, req, len(dates), full, oagfull, by, 0, dict(why), dm])
     for (c, ap), ads in rheld.items():
         for ad, xs in ads.items():
