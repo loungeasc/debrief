@@ -791,10 +791,11 @@ THEME.apply();
    Debrief — notas de reuniões com companhias aéreas
    Tudo fica no dispositivo (IndexedDB). Nada é enviado para servidores.
    ===================================================================== */
-const APP_VERSION = '1.29.1';
+const APP_VERSION = '1.30.0';
 const DATALOADER = false; // importação com o Data Loader (CSV): desligada por agora, sem acesso API ao Salesforce
 // Novidades de cada versão (a mais recente primeiro). Aparecem num cartão depois de cada atualização e em Definições → Novidades.
 const NOVIDADES = [
+  { v: '1.30.0', data: '16/12/2026', itens: ['Schedule S27: na página de um destino (por exemplo Delta → Atlanta), o fundo do ecrã mostra os «Pedidos sem slot»: por dia e hora pedida, em quantas datas a pista está cheia (26 movs por hora), que voos ocupam essa faixa e se estão no OAG. Diz também se, só com os voos que estão no OAG, haveria espaço.'] },
   { v: '1.29.1', data: '16/12/2026', itens: ['Schedule S27: a marca «À venda» passa a chamar-se «OAG» (OAG, OAG 43%, Não está no OAG).'] },
   { v: '1.29.0', data: '16/12/2026', itens: ['Schedule S27: nova marca «À venda» em cada rota regular, com base no OAG. Verde: à venda. Laranja: só parte dos movs pedidos está à venda (com a percentagem). Vermelho: tem pedido de slots mas não está à venda. O cartão da rota mostra os números.'] },
   { v: '1.28.1', data: '16/12/2026', itens: ['Schedule: na página de uma companhia, ao abrir um destino fica o filtro dessa companhia (por exemplo, só a TAP para Gatwick), também no aviso dos slots do S27. «Ver todas as companhias» mostra o destino inteiro.'] },
@@ -3248,6 +3249,7 @@ function schMerge(rs) {
     ac: [...new Set(rs.flatMap((r) => r.ac))].slice(0, 3), arr: rs.every((r) => r.arr) ? 1 : undefined };
   if (rs.some((r) => r.sl)) out.sl = schSlSum(rs);
   out.sale = rs.find((r) => r.sale)?.sale;
+  out.blk = rs.find((r) => r.blk)?.blk;
   delete out.ch;
   if (reg.length) {
     out.p = undefined; out.dt = undefined;
@@ -3402,6 +3404,30 @@ function schSale(r) {
   const x = schSaleInfo(r); if (!x) return '';
   const t = `${x.o.toLocaleString('pt-PT')} movs à venda no OAG, de ${x.q.toLocaleString('pt-PT')} pedidos no OCS`;
   return `<span class="kpill s${x.k}" title="${t}">${x.k === 'N' ? 'Não está no OAG' : x.k === 'Y' ? 'OAG' : `OAG ${x.pct}%`}</span>`;
+}
+// pedidos sem slot de uma rota e os voos que enchem a pista nessa faixa horária (r.blk, do schedule_blk.py)
+function schBlk(routes, ds) {
+  const rs = (routes || []).filter((r) => r.blk?.length); if (!rs.length) return '';
+  const cap = ds.data.cap || 26; const tz = /_LT(\.csv)?$/i.test(ds.data.file || '') ? 'hora local' : 'UTC';
+  const hm = (t) => `${t.slice(0, 2)}:${t.slice(2)}`; const n0 = (v) => v.toLocaleString('pt-PT');
+  const pill = (k, pct) => (k === 'N' ? '<span class="kpill sN">Não está no OAG</span>' : k === 'P' ? `<span class="kpill sP">OAG ${pct}%</span>` : k === 'Y' ? '<span class="kpill sY">OAG</span>' : '');
+  return rs.map((r) => {
+    const al = SCH.al(r.c, ds); const T = r.blk.reduce((a, g) => a + g[3], 0), F = r.blk.reduce((a, g) => a + g[4], 0), O = r.blk.reduce((a, g) => a + g[5], 0);
+    const verdict = !F ? `Pela regra de ${cap} movs por hora na pista, as horas pedidas cabem: a falta de slot terá outra razão.`
+      : !O ? `<b>Só com os voos que estão no OAG, haveria espaço para todos estes pedidos.</b>`
+      : `Só com os voos que estão no OAG, continuava a faltar espaço em <b>${n0(O)}</b> ${O === 1 ? 'mov' : 'movs'} (${Math.round((O / T) * 100)}%).`;
+    const groups = r.blk.map((g) => {
+      const [ad, wd, req, n, full, oagfull, by, more] = g;
+      const rows = by.map((b) => { const bl = SCH.al(b[3], ds); const ap = SCH.apInfo(b[2]);
+        return `<a class="row schrow" href="#/schedule/${esc(b[2])}/${encodeURIComponent(b[3])}">${badge(bl.iata || b[3], true)}<div class="main"><div class="t">${esc(b[0])} · ${esc(ap.city || b[2])}</div><div class="s">${b[1] === 'A' ? 'chega' : 'parte'} ${hm(b[4])} · ${esc(bl.name)}</div><div class="kpills">${pill(b[6], b[7])}</div></div><div class="schn"><b>${b[5]}</b><span>${b[5] === 1 ? 'data' : 'datas'}</span></div></a>`; }).join('');
+      const body = !full ? `<p class="faint" style="font-size:13.5px;margin:6px 0">A hora pedida cabe na regra de ${cap} movs por hora em todas as datas.</p>`
+        : `<p class="faint" style="font-size:13px;margin:6px 0">Voos com slot nas janelas de 60 minutos que ficam cheias (primeiro os que não estão, ou só em parte, no OAG):</p><div class="list">${rows}</div>${more ? `<p class="faint" style="font-size:13px;margin:6px 2px">e mais ${more} ${more === 1 ? 'voo' : 'voos'} com tudo no OAG.</p>` : ''}`;
+      return `<details class="sec schlog"><summary><b>${DOW[wd][1]} · ${ad === 'A' ? 'chegada' : 'partida'} ${hm(req)}</b> <span class="schlogsum">${full ? `sem espaço em ${full} de ${n} datas` : `cabe nas ${n} datas`}${full ? ` · só OAG: ${oagfull ? `faltava em ${oagfull}` : 'cabia'}` : ''}</span></summary>${body}</details>`;
+    }).join('');
+    return `<div class="group-h">Pedidos sem slot · ${esc(al.name)}</div>
+      <p class="schsum"><b>${n0(T)}</b> movs sem slot. Pela regra de ${cap} movs por hora na pista, a hora pedida não cabe em <b>${n0(F)}</b>. ${verdict}</p>${groups}
+      <p class="faint schsrc" style="margin-top:8px">Estimativa: no máximo ${cap} movs (chegadas + partidas) em qualquer janela de 60 minutos; horas em ${tz}. «Só OAG»: cada voo com slot conta pela parte da sua rota que está no OAG (charters e carga contam sempre).</p>`;
+  }).join('');
 }
 function schRouteLines(r, ds) {
   const d = ds.data;
@@ -3657,7 +3683,7 @@ async function viewSchedule(code, code2) {
           <div class="schkpis in"><div><b>${x.reg.length || x.pon.length}</b><span>${(x.reg.length || x.pon.length) === 1 ? 'companhia' : 'companhias'}</span></div><div><b>${x.t.toLocaleString('pt-PT')}</b><span>movs na época</span></div><div><b>${kNum(x.seats)}</b><span>lugares</span></div></div>
           ${x.reg.length ? `<div class="schbars-h">Frequências semanais (WF) ao longo do ${esc(A.season)}</div>${schBars(A, x.wk)}` : ''}</div>
         ${x.reg.length ? `<div class="group-h schleg">Companhias <span><i class="dot on"></i>todas as semanas <i class="dot some"></i>algumas</span></div><div class="schcards">${x.reg.map((r) => schRouteCard(r, A)).join('')}</div>` : ''}
-        ${schPontuais(x.pon, A)}${src(A)}</div>`;
+        ${schPontuais(x.pon, A)}${schBlk([...x.reg, ...x.pon], A)}${src(A)}</div>`;
       return;
     }
     const wa = x?.w || 0, wb = y?.w || 0;
@@ -3673,7 +3699,7 @@ async function viewSchedule(code, code2) {
         <div class="schkpis in cmp"><button data-schk="al"><span class="more">${ico('chev', 'sm')}</span><b>${cs.filter((z) => z.ra).length}</b><span>companhias (${cs.filter((z) => z.rb).length} no ${B.season})</span></button><button data-schk="t"><span class="more">${ico('chev', 'sm')}</span><b>${(x?.t || 0).toLocaleString('pt-PT')}</b>${schDelta(x?.t || 0, y?.t || 0, { pct: true })}<span>movs na época</span></button><button data-schk="s"><span class="more">${ico('chev', 'sm')}</span><b>${kNum(x?.seats || 0)}</b>${schDelta(x?.seats || 0, y?.seats || 0, { pct: true })}<span>lugares</span></button></div>
         <div class="schbars-h">Frequências semanais (WF) · <i class="lg a"></i>${A.season} <i class="lg b"></i>${B.season}</div>${schBars(A, x?.wk || Array(A.data.nw).fill(0), y?.wk || Array(B.data.nw).fill(0), B)}</div>
       ${cs.length ? `<div class="group-h schleg">Companhias <span><i class="dot on"></i>todas as semanas <i class="dot some"></i>algumas</span></div><div class="schcards">${cs.map((z) => { const al = SCH.al(z.c, A); return schCmpCard(al.name, [al.iata, z.c].filter(Boolean).join(' · '), badge(al.iata || z.c), z.ra, z.rb, A, B, '#/schedule/c/' + z.c); }).join('')}</div>` : ''}
-      ${schPontuais([...(x?.pon || []).map((r) => ({ ...r, _s: A.season })), ...(y?.pon || []).map((r) => ({ ...r, _s: B.season }))], A)}${src(A)}</div>`;
+      ${schPontuais([...(x?.pon || []).map((r) => ({ ...r, _s: A.season })), ...(y?.pon || []).map((r) => ({ ...r, _s: B.season }))], A)}${schBlk([...(x?.reg || []), ...(x?.pon || [])], A)}${src(A)}</div>`;
   };
 
   // registo de alterações de uma época provisória: uma entrada por versão do OCS (a mais recente primeiro)
