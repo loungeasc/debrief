@@ -791,10 +791,11 @@ THEME.apply();
    Debrief — notas de reuniões com companhias aéreas
    Tudo fica no dispositivo (IndexedDB). Nada é enviado para servidores.
    ===================================================================== */
-const APP_VERSION = '1.29.0';
+const APP_VERSION = '1.29.1';
 const DATALOADER = false; // importação com o Data Loader (CSV): desligada por agora, sem acesso API ao Salesforce
 // Novidades de cada versão (a mais recente primeiro). Aparecem num cartão depois de cada atualização e em Definições → Novidades.
 const NOVIDADES = [
+  { v: '1.29.1', data: '16/12/2026', itens: ['Schedule S27: a marca «À venda» passa a chamar-se «OAG» (OAG, OAG 43%, Não está no OAG).'] },
   { v: '1.29.0', data: '16/12/2026', itens: ['Schedule S27: nova marca «À venda» em cada rota regular, com base no OAG. Verde: à venda. Laranja: só parte dos movs pedidos está à venda (com a percentagem). Vermelho: tem pedido de slots mas não está à venda. O cartão da rota mostra os números.'] },
   { v: '1.28.1', data: '16/12/2026', itens: ['Schedule: na página de uma companhia, ao abrir um destino fica o filtro dessa companhia (por exemplo, só a TAP para Gatwick), também no aviso dos slots do S27. «Ver todas as companhias» mostra o destino inteiro.'] },
   { v: '1.28.0', data: '16/12/2026', itens: ['Schedule S27 provisório: na página de uma companhia, destino ou país, o aviso dos slots (confirmado, hora alternativa, sem slot) mostra só os movs dessa companhia, destino ou país. Os filtros Regular / Charter / Desdobramento também contam.'] },
@@ -3400,7 +3401,7 @@ function schSaleInfo(r) {
 function schSale(r) {
   const x = schSaleInfo(r); if (!x) return '';
   const t = `${x.o.toLocaleString('pt-PT')} movs à venda no OAG, de ${x.q.toLocaleString('pt-PT')} pedidos no OCS`;
-  return `<span class="kpill s${x.k}" title="${t}">${x.k === 'N' ? 'Não está à venda' : x.k === 'Y' ? 'À venda' : `À venda ${x.pct}%`}</span>`;
+  return `<span class="kpill s${x.k}" title="${t}">${x.k === 'N' ? 'Não está no OAG' : x.k === 'Y' ? 'OAG' : `OAG ${x.pct}%`}</span>`;
 }
 function schRouteLines(r, ds) {
   const d = ds.data;
@@ -3412,7 +3413,7 @@ function schRouteLines(r, ds) {
     r.h.length && perDay <= 3 ? [r.h.join(' · '), r.arr ? 'Chegadas' : 'Partidas'] : perDay > 3 ? [`até ${perDay} por dia`, 'Partidas'] : null,
     [`${r.ac.join(', ')}${r.cap ? ` · ${r.cap} lugares` : ''}`, 'Avião'],
     r.via ? [`com escala em ${SCH.apInfo(r.via).city} (${r.via})`, 'Escala'] : null,
-    (() => { const x = schSaleInfo(r); return x ? [x.k === 'N' ? `nenhum dos ${x.q.toLocaleString('pt-PT')} movs pedidos` : `${x.o.toLocaleString('pt-PT')} de ${x.q.toLocaleString('pt-PT')} movs pedidos${x.k === 'Y' ? '' : ` (${x.pct}%)`}`, 'À venda'] : null; })(),
+    (() => { const x = schSaleInfo(r); return x ? [x.k === 'N' ? `nenhum dos ${x.q.toLocaleString('pt-PT')} movs pedidos` : `${x.o.toLocaleString('pt-PT')} de ${x.q.toLocaleString('pt-PT')} movs pedidos${x.k === 'Y' ? '' : ` (${x.pct}%)`}`, 'OAG'] : null; })(),
     schXp(r),
   ].filter(Boolean);
 }
@@ -3530,7 +3531,7 @@ async function viewSchedule(code, code2) {
   const top = (...v) => topBase(...v);
   const topBase = (title, sub, back, extra = '') => `<div class="top">${back ? `<button class="ibtn" data-back aria-label="Voltar">${ico('back')}</button>` : ''}<h1>${title}<small>${sub}</small></h1></div>${seg()}${clsChips()}${extra}${(() => { const c = SCH.ctx(); return prov(c.A, c.B); })()}`;
   const none = (title, txt) => `<div class="schnone"><div class="art">${ico('plane', 'lg')}</div><h2>${title}</h2><p>${txt}</p></div>`;
-  const src = (ds) => `<p class="faint schsrc">WF = frequências semanais (partidas do Porto), nos destinos, companhias e voos. Movs = chegadas + partidas, nos totais; os lugares somam os dois sentidos. Fonte: ${esc(ds.data.file || 'Schedule Report')}${ds.data.src === 'OCS' ? ' (OCS, pedidos de slots)' : ''}.${ds.data.oag ? ` «À venda» = voos regulares à venda no OAG (${esc((ds.data.oag.file || '').replace(/\.csv$/i, ''))}), em movs, contra os movs pedidos no OCS; 90% ou mais conta como à venda.` : ''}</p>`;
+  const src = (ds) => `<p class="faint schsrc">WF = frequências semanais (partidas do Porto), nos destinos, companhias e voos. Movs = chegadas + partidas, nos totais; os lugares somam os dois sentidos. Fonte: ${esc(ds.data.file || 'Schedule Report')}${ds.data.src === 'OCS' ? ' (OCS, pedidos de slots)' : ''}.${ds.data.oag ? ` «OAG» = voos regulares à venda no OAG (${esc((ds.data.oag.file || '').replace(/\.csv$/i, ''))}), em movs, contra os movs pedidos no OCS; com 90% ou mais, a marca fica verde.` : ''}</p>`;
   // época provisória (pedidos de slots no OCS): aviso com o estado dos slots (barra + 3 linhas)
   const prov = (...dss) => dss.filter((x) => x?.data?.prov).map((x) => {
     // rotas em causa: as da página (companhia, destino, país) ou todas as da época, já filtradas pelas classes escolhidas
