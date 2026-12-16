@@ -16,7 +16,7 @@ A placa (39 posições) não entra na conta.
 Cada rota com movs sem slot fica com  blk = [grupo, ...], um grupo por sentido, dia da semana e hora pedida:
   [A/D, dia (0=seg), 'HHMM' pedida, nº de datas, datas sem espaço hoje, datas sem espaço só com o que está no OAG,
    [[voo, A/D, aeroporto, companhia (ICAO), 'HHMM', nº de datas em que pesa, marca OAG ('Y','P','N' ou ''), % no OAG,
-     semanas em que pesa, semanas em que pesa e está à venda], ...], 0,
+     semanas em que pesa, semanas em que pesa e está à venda, (semanas em que está à venda mas a outra hora)], ...], 0,
    {regra: semanas em que essa regra não deixa caber}, semanas com pedido]      regras: M60 A60 M15 A15 M5 PA PD
 «Semanas» é um número: o bit w (1, 2, 4, 8…) está ligado se for a semana w da época (cada grupo é um só dia da semana).
 e com  hm = {'A': [7 linhas], 'D': [7 linhas]}  — um mapa por sentido, uma linha por dia da semana (seg…dom) e um carácter por semana da época:
@@ -37,6 +37,7 @@ RULES = {'M60': (60, 'AD', 'n'), 'A60': (60, 'A', 'n'), 'M15': (15, 'AD', 'n'), 
 
 OGRP = {'EJU': 'U2', 'EZY': 'U2', 'EZS': 'U2', 'DS': 'U2', 'EC': 'U2', 'RK': 'FR', 'A0': 'BA', 'TSC': 'TS', 'VOE': 'V7'}
 TOL = 120          # minutos entre a hora pedida no OCS e a hora à venda no OAG
+TOL2 = 600         # até aqui conta como «à venda a outra hora»
 E0 = dt.date(2027, 1, 1)
 
 
@@ -63,20 +64,22 @@ def oag_sold(ocs, oagf, d0, d1):
         while x <= min(ocs_date(r['END DATE']), d1):
             if str(x.isoweekday()) in r.get('FREQ', ''): req[(OGRP.get(c, c), r.get('L/N') or r.get('O/D', ''), r['A/D'])].append(((x - E0).days * 1440 + hm(t), i, x))
             x += dt.timedelta(days=1)
-    sold = set()
+    import bisect
+    sold = set(); other = set()      # other: há voo à venda nesse dia, mas a mais de TOL minutos da hora pedida
     for k, rs in req.items():
         os_ = sorted(oag.get(k, []));
         if not os_: continue
-        import bisect
-        pairs = []
-        for a, (m, i, x) in enumerate(rs):
-            lo = bisect.bisect_left(os_, m - TOL); hi = bisect.bisect_right(os_, m + TOL)
-            pairs += [(abs(os_[b] - m), a, b) for b in range(lo, hi)]
         ua, ub = set(), set()
-        for df, a, b in sorted(pairs):
-            if a in ua or b in ub: continue
-            ua.add(a); ub.add(b); sold.add((rs[a][1], rs[a][2]))
-    return sold
+        for tol, out in ((TOL, sold), (TOL2, other)):
+            pairs = []
+            for a, (m, i, x) in enumerate(rs):
+                if a in ua: continue
+                lo = bisect.bisect_left(os_, m - tol); hi = bisect.bisect_right(os_, m + tol)
+                pairs += [(abs(os_[b] - m), a, b) for b in range(lo, hi) if b not in ub]
+            for df, a, b in sorted(pairs):
+                if a in ua or b in ub: continue
+                ua.add(a); ub.add(b); out.add((rs[a][1], rs[a][2]))
+    return sold, other
 
 
 def main(season, ocs, oagf=None):
@@ -86,7 +89,7 @@ def main(season, ocs, oagf=None):
     held = collections.defaultdict(list)      # data -> [(min, voo, A/D, aeroporto, cia, peso OAG, marca, %, lugares)]
     want = collections.defaultdict(dict)      # (cia, aeroporto, A/D, dia, hora pedida) -> {data: lugares}
     rheld = collections.defaultdict(lambda: collections.defaultdict(set))   # (cia, aeroporto) -> A/D -> datas com slot
-    sold = oag_sold(ocs, oagf, d0, d1) if oagf else None
+    sold, other = oag_sold(ocs, oagf, d0, d1) if oagf else (None, set())
     for li, r in enumerate(csv.DictReader(open(ocs, encoding='utf-8-sig'))):
         r = {k.strip(): (v or '').strip() for k, v in r.items() if k}
         sn = r.get('SERVICE NUMBER', '')
@@ -113,7 +116,7 @@ def main(season, ocs, oagf=None):
         if ty in 'JCG': rheld[(c, ap)][r['A/D']].update(days)
         for x in days:
             wx = (1.0 if (li, x) in sold else 0.0) if (sold is not None and ty in 'JG') else w
-            held[x].append((m, ' '.join(sn.split()), r['A/D'], ap, c, wx, k, 0, seats))
+            held[x].append((m, ' '.join(sn.split()), r['A/D'], ap, c, wx, k, 1 if (li, x) in other else 0, seats))
     blk = collections.defaultdict(list)
     wk0 = dt.date.fromisoformat(d['wk0']); nw = d['nw']; hmap = {}
     def cell(k, ad, x, ch):
@@ -122,7 +125,7 @@ def main(season, ocs, oagf=None):
         if 0 <= w < nw and '.s012'.index(ch) > '.s012'.index(m[w]): m[w] = ch
     for (c, ap, ad, wd, req), dates in want.items():
         t = int(req[:2]) * 60 + int(req[2:]) // 5 * 5; full = oagfull = 0; who = collections.Counter(); whos = collections.Counter(); why = collections.Counter()
-        wm = collections.Counter(); wsm = collections.Counter(); dm = 0
+        wm = collections.Counter(); wsm = collections.Counter(); wom = collections.Counter(); dm = 0
         for x, seats in dates.items():
             hs = held.get(x, []); hit = set(); oag = False; bit = 1 << max(0, (x - wk0).days // 7); dm |= bit
             for rule, (span, dirs, what) in RULES.items():
@@ -141,6 +144,7 @@ def main(season, ocs, oagf=None):
                     kk = (h[1], h[2], h[3], h[4], '%02d%02d' % divmod(h[0], 60), h[6]); who[kk] += 1; whos[kk] += h[5]
                     wm[kk] |= bit
                     if h[5] > 1 - 1e-9: wsm[kk] |= bit
+                    if h[7]: wom[kk] |= bit
             if oag: oagfull += 1
             cell((c, ap), ad, x, '2' if oag else '1' if hit else '0')
         def mark(kk):
@@ -148,7 +152,7 @@ def main(season, ocs, oagf=None):
             pct = round(100 * whos[kk] / who[kk])
             return ('N' if whos[kk] < 1e-9 else 'Y' if (whos[kk] > who[kk] - 1e-9 if sold is not None else pct >= 90) else 'P'), pct
         rank = sorted(who.items(), key=lambda kv: ({'N': 0, 'P': 1, '': 2, 'Y': 3}[mark(kv[0])[0]], -kv[1], kv[0][4]))
-        by = [[k[0], k[1], k[2], k[3], k[4], n, *mark(k), wm[k], wsm[k]] for k, n in rank]
+        by = [[k[0], k[1], k[2], k[3], k[4], n, *mark(k), wm[k], wsm[k]] + ([wom[k]] if wom[k] else []) for k, n in rank]
         blk[(c, ap)].append([ad, wd, req, len(dates), full, oagfull, by, 0, dict(why), dm])
     for (c, ap), ads in rheld.items():
         if (c, ap) in hmap:

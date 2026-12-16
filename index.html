@@ -805,10 +805,11 @@ THEME.apply();
    Debrief — notas de reuniões com companhias aéreas
    Tudo fica no dispositivo (IndexedDB). Nada é enviado para servidores.
    ===================================================================== */
-const APP_VERSION = '1.33.0';
+const APP_VERSION = '1.33.1';
 const DATALOADER = false; // importação com o Data Loader (CSV): desligada por agora, sem acesso API ao Salesforce
 // Novidades de cada versão (a mais recente primeiro). Aparecem num cartão depois de cada atualização e em Definições → Novidades.
 const NOVIDADES = [
+  { v: '1.33.1', data: '16/12/2026', itens: ['Schedule S27, mapa dos pedidos sem slot: nova marca «OAG a outra hora», para os voos que estão à venda nesse dia mas a mais de 2 horas da hora do slot (antes apareciam como «Não está no OAG»).'] },
   { v: '1.33.0', data: '16/12/2026', itens: ['Schedule S27, «Pedidos sem slot»: tocar num quadrado do mapa mostra os voos que ocupam essa faixa nesse dia, os limites atingidos e, voo a voo, se está no OAG nessa data. Substitui a lista «Voos que ocupam estas faixas».'] },
   { v: '1.32.0', data: '16/12/2026', itens: ['Schedule S27, «Pedidos sem slot»: novo mapa por dia da semana e semana da época, para chegadas e partidas. Verde: com slot. Azul: sem slot, mas cabe nos limites. Laranja: cabia só com o que está no OAG. Vermelho: sem espaço. A lista dos voos que ocupam cada faixa fica recolhida por baixo.'] },
   { v: '1.31.0', data: '16/12/2026', itens: ['Schedule S27, «Pedidos sem slot»: o OAG passa a ser cruzado voo a voo e dia a dia (com os dias de operação e as horas). A conta «só OAG» deixa de ser uma estimativa por rota, e cada voo da lista mostra se está, ou não, à venda nas datas em que ocupa a pista.'] },
@@ -3453,7 +3454,7 @@ function schBlk(routes, ds) {
     const maps = r.hm ? `<div class="schhero schhmbox">${hmap('A')}${hmap('D')}${legend}</div><div id="schhmd${ri}" class="schhmd"><p class="faint schtip">Toca num quadrado para ver os voos que ocupam essa faixa nesse dia.</p></div>` : '';
     return `<div class="group-h">Pedidos sem slot · ${esc(al.name)}</div>
       <p class="schsum"><b>${n0(T)}</b> movs sem slot. Pelos limites declarados da pista e do terminal, a hora pedida não cabe em <b>${n0(F)}</b>. ${verdict}</p>${maps}
-      <p class="faint schsrc" style="margin-top:8px">Estimativa com os limites declarados (${Object.keys(C).map(rl).join('; ')}), em janelas deslizantes de 5 minutos; a placa não entra na conta. Horas em ${tz}. ${ds.data.oag?.detail ? '«Só OAG»: um voo com slot só conta nas datas em que tem um voo à venda no OAG (mesma companhia, rota e sentido, hora pedida mais próxima, até 2 horas); charters e carga contam sempre. A marca de cada voo é a % dessas datas em que está à venda.' : '«Só OAG»: cada voo com slot conta pela parte da sua rota que está no OAG (charters e carga contam sempre).'}</p>`;
+      <p class="faint schsrc" style="margin-top:8px">Estimativa com os limites declarados (${Object.keys(C).map(rl).join('; ')}), em janelas deslizantes de 5 minutos; a placa não entra na conta. Horas em ${tz}. ${ds.data.oag?.detail ? '«Só OAG»: um voo com slot só conta nas datas em que tem um voo à venda no OAG (mesma companhia, rota e sentido, hora pedida mais próxima, até 2 horas); charters e carga contam sempre. «OAG a outra hora»: a companhia vende o voo nesse dia, mas a mais de 2 horas da hora do slot; nessa faixa não conta.' : '«Só OAG»: cada voo com slot conta pela parte da sua rota que está no OAG (charters e carga contam sempre).'}</p>`;
   }).join('');
 }
 // detalhe de um quadrado do mapa: os voos com slot que enchem a faixa pedida nessa data
@@ -3473,13 +3474,13 @@ function schHmDetail(ri, ad, wd, w) {
     const by = g[6].filter((b) => bit(b[8]));
     if (!by.length) return `<div class="group-h">${when} · ${dir} ${hm(g[2])}</div><p class="schsum">Sem slot, mas a hora pedida cabe nos limites declarados nesta data: a falta de slot terá outra razão.</p>`;
     const sold = (b) => (!b[6] ? null : bit(b[9]));
-    const ord = (b) => (sold(b) === false ? 0 : sold(b) === null ? 1 : 2);
+    const ord = (b) => (sold(b) === false ? (bit(b[10]) ? 1 : 0) : sold(b) === null ? 2 : 3);
     const rows = by.slice().sort((p, q) => ord(p) - ord(q) || p[4].localeCompare(q[4])).map((b) => { const bl = SCH.al(b[3], ds); const ap = SCH.apInfo(b[2]); const sd = sold(b);
-      return `<a class="row schrow" href="#/schedule/${esc(b[2])}/${encodeURIComponent(b[3])}">${badge(bl.iata || b[3], true)}<div class="main"><div class="t">${esc(b[0])} · ${esc(ap.city || b[2])}</div><div class="s">${esc(bl.name)}</div><div class="kpills">${sd === false ? '<span class="kpill sN">Não está no OAG</span>' : sd ? '<span class="kpill sY">OAG</span>' : '<span class="kpill">Charter, carga ou outro</span>'}</div></div><div class="schn"><b>${hm(b[4])}</b><span>${b[1] === 'A' ? 'chega' : 'parte'}</span></div></a>`; }).join('');
+      return `<a class="row schrow" href="#/schedule/${esc(b[2])}/${encodeURIComponent(b[3])}">${badge(bl.iata || b[3], true)}<div class="main"><div class="t">${esc(b[0])} · ${esc(ap.city || b[2])}</div><div class="s">${esc(bl.name)}</div><div class="kpills">${sd === false ? (bit(b[10]) ? '<span class="kpill sP" title="Há um voo desta companhia para este destino à venda neste dia, mas a mais de 2 horas da hora pedida no OCS">OAG a outra hora</span>' : '<span class="kpill sN">Não está no OAG</span>') : sd ? '<span class="kpill sY">OAG</span>' : '<span class="kpill">Charter, carga ou outro</span>'}</div></div><div class="schn"><b>${hm(b[4])}</b><span>${b[1] === 'A' ? 'chega' : 'parte'}</span></div></a>`; }).join('');
     const nN = by.filter((b) => sold(b) === false).length;
     return `<div class="group-h">${when} · ${dir} ${hm(g[2])}</div>
       <p class="schsum">${ch === '1' ? 'Sem espaço; <b>cabia só com os voos que estão no OAG</b>.' : 'Sem espaço, mesmo só com os voos que estão no OAG.'} Limites atingidos: ${rules.join(' · ')}.</p>
-      <p class="faint schtip">${by.length} voos com slot nas janelas cheias${nN ? `, ${nN} fora do OAG nesta data (primeiro)` : ', todos à venda ou não regulares'}:</p><div class="list">${rows}</div>`;
+      <p class="faint schtip">${by.length} voos com slot nas janelas cheias${nN ? `, ${nN} sem voo à venda a essa hora nesta data (primeiro)` : ', todos à venda ou não regulares'}:</p><div class="list">${rows}</div>`;
   }).join('');
 }
 function schRouteLines(r, ds) {
