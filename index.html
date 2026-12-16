@@ -653,7 +653,7 @@ details.setgrp .setbody{padding:0 14px 14px;border-top:1px solid var(--line);pad
 .schhmd{margin-top:10px}
 .schhm-d{font-size:10.5px;color:var(--ink-3);font-weight:600}
 .schhm-m{height:14px;position:relative}.schhm-m i{position:absolute;left:0;bottom:1px;font-style:normal;font-size:10px;color:var(--ink-3);white-space:nowrap}
-.c.cs{background:var(--ok)}.c.c0{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}.c.c1{background:var(--hot)}.c.c2{background:var(--danger)}
+.c.cs{background:var(--ok)}.c.ca{background:var(--ok-soft);box-shadow:inset 0 0 0 1px var(--ok)}.c.c0{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}.c.c1{background:var(--hot)}.c.c2{background:var(--danger)}
 .schhm-l{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--ink-2)}
 .schhm-l span{display:inline-flex;align-items:center;gap:5px}.schhm-l .c{width:10px;height:10px;border-radius:2px;display:inline-block}
 .schblkd>.schlog{margin-top:8px}
@@ -805,10 +805,11 @@ THEME.apply();
    Debrief — notas de reuniões com companhias aéreas
    Tudo fica no dispositivo (IndexedDB). Nada é enviado para servidores.
    ===================================================================== */
-const APP_VERSION = '1.33.1';
+const APP_VERSION = '1.34.0';
 const DATALOADER = false; // importação com o Data Loader (CSV): desligada por agora, sem acesso API ao Salesforce
 // Novidades de cada versão (a mais recente primeiro). Aparecem num cartão depois de cada atualização e em Definições → Novidades.
 const NOVIDADES = [
+  { v: '1.34.0', data: '16/12/2026', itens: ['Schedule S27: o mapa «Slots por data» aparece agora em todos os destinos, mesmo quando todos os voos têm slot. O verde separa-se em dois: cheio para slot confirmado, só contorno para hora alternativa.'] },
   { v: '1.33.1', data: '16/12/2026', itens: ['Schedule S27, mapa dos pedidos sem slot: nova marca «OAG a outra hora», para os voos que estão à venda nesse dia mas a mais de 2 horas da hora do slot (antes apareciam como «Não está no OAG»).'] },
   { v: '1.33.0', data: '16/12/2026', itens: ['Schedule S27, «Pedidos sem slot»: tocar num quadrado do mapa mostra os voos que ocupam essa faixa nesse dia, os limites atingidos e, voo a voo, se está no OAG nessa data. Substitui a lista «Voos que ocupam estas faixas».'] },
   { v: '1.32.0', data: '16/12/2026', itens: ['Schedule S27, «Pedidos sem slot»: novo mapa por dia da semana e semana da época, para chegadas e partidas. Verde: com slot. Azul: sem slot, mas cabe nos limites. Laranja: cabia só com o que está no OAG. Vermelho: sem espaço. A lista dos voos que ocupam cada faixa fica recolhida por baixo.'] },
@@ -3426,7 +3427,7 @@ function schSale(r) {
 }
 // pedidos sem slot de uma rota e os voos que enchem a pista nessa faixa horária (r.blk, do schedule_blk.py)
 function schBlk(routes, ds) {
-  const rs = (routes || []).filter((r) => r.blk?.length); if (!rs.length) return '';
+  const rs = (routes || []).filter((r) => r.blk?.length || r.hm); if (!rs.length) return '';
   const C = typeof ds.data.cap === 'object' && ds.data.cap ? ds.data.cap : { M60: ds.data.cap || 26 };
   const RL = { M60: (v) => `${v} movs em 60 min`, A60: (v) => `${v} chegadas em 60 min`, M15: (v) => `${v} movs em 15 min`, A15: (v) => `${v} chegadas em 15 min`, M5: (v) => `${v} movs em 5 min`, PA: (v) => `terminal, ${v.toLocaleString('pt-PT')} lugares a chegar em 60 min`, PD: (v) => `terminal, ${v.toLocaleString('pt-PT')} lugares a partir em 60 min` };
   const rl = (k) => (RL[k] ? RL[k](C[k]) : k);
@@ -3435,26 +3436,30 @@ function schBlk(routes, ds) {
   const pill = (k, pct) => (k === 'N' ? '<span class="kpill sN">Não está no OAG</span>' : k === 'P' ? `<span class="kpill sP">OAG ${pct}%${ds.data.oag?.detail ? ' das datas' : ''}</span>` : k === 'Y' ? '<span class="kpill sY">OAG</span>' : '');
   S._hm = rs.map((r) => ({ r, ds }));
   return rs.map((r, ri) => {
-    const al = SCH.al(r.c, ds); const T = r.blk.reduce((a, g) => a + g[3], 0), F = r.blk.reduce((a, g) => a + g[4], 0), O = r.blk.reduce((a, g) => a + g[5], 0);
+    const blk = r.blk || [];
+    const al = SCH.al(r.c, ds); const T = blk.reduce((a, g) => a + g[3], 0), F = blk.reduce((a, g) => a + g[4], 0), O = blk.reduce((a, g) => a + g[5], 0);
+    const cnt = (ch) => Object.values(r.hm || {}).reduce((a, rows) => a + rows.reduce((b, row) => b + [...row].filter((c) => c === ch).length, 0), 0);
     const verdict = !F ? `As horas pedidas cabem nos limites declarados: a falta de slot terá outra razão.`
       : !O ? `<b>Só com os voos que estão no OAG, haveria espaço para todos estes pedidos.</b>`
       : `Só com os voos que estão no OAG, continuava a faltar espaço em <b>${n0(O)}</b> (${Math.round((O / T) * 100)}%): libertava ${n0(F - O)}.`;
     // mapa: uma linha por dia da semana, uma coluna por semana da época
     const nw = ds.data.nw; const w0 = new Date(ds.data.wk0 + 'T12:00');
     const months = [...Array(nw).keys()].map((w) => { const a = new Date(w0); a.setDate(a.getDate() + 7 * w); const b = new Date(a); b.setDate(b.getDate() - 7); const n = new Date(a); n.setDate(n.getDate() + 7); return (w === 0 ? n.getMonth() === a.getMonth() : a.getMonth() !== b.getMonth()) ? a.toLocaleDateString('pt-PT', { month: 'short' }).replace('.', '') : ''; });
-    const TT = { s: 'com slot', 0: 'sem slot, mas cabe nos limites', 1: 'sem espaço; cabia só com o que está no OAG', 2: 'sem espaço' };
+    const TT = { s: 'slot confirmado', a: 'slot a uma hora alternativa', 0: 'sem slot, mas cabe nos limites', 1: 'sem espaço; cabia só com o que está no OAG', 2: 'sem espaço' };
     const hmap = (ad) => { const rows = r.hm?.[ad]; if (!rows) return '';
-      const reqs = [...new Set(r.blk.filter((g) => g[0] === ad).map((g) => hm(g[2])))].sort().join(' · ');
+      const reqs = [...new Set(blk.filter((g) => g[0] === ad).map((g) => hm(g[2])))].sort().join(' · ');
       const day = (w, wd) => { const a = new Date(w0); a.setDate(a.getDate() + 7 * w + wd); return a.toLocaleDateString('pt-PT', { day: 'numeric', month: 'short' }).replace('.', ''); };
       return `<div class="schhm-h"><b>${ad === 'A' ? 'Chegadas' : 'Partidas'}</b>${reqs ? ` <span class="faint">hora pedida ${reqs}</span>` : ''}</div>
         <div class="schhm" style="grid-template-columns:14px repeat(${nw},minmax(0,1fr))" role="img" aria-label="Mapa de ${ad === 'A' ? 'chegadas' : 'partidas'} por dia da semana e semana da época">
           <span></span>${months.map((m) => `<span class="schhm-m">${m ? `<i>${m}</i>` : ''}</span>`).join('')}
           ${rows.map((row, wd) => `<span class="schhm-d">${DOW[wd][0]}</span>${[...row].map((ch, w) => (ch === '.' ? '<i class="c"></i>' : `<button class="c c${ch}" data-hm="${ri}|${ad}|${wd}|${w}" aria-label="${DOW[wd][1]}, ${day(w, wd)}: ${TT[ch]}" title="${DOW[wd][1]}, ${day(w, wd)}: ${TT[ch]}"></button>`)).join('')}`).join('')}</div>`; };
-    const legend = `<div class="schhm-l"><span><i class="c cs"></i>com slot</span><span><i class="c c0"></i>sem slot, mas cabe</span><span><i class="c c1"></i>cabia só com o OAG</span><span><i class="c c2"></i>sem espaço</span></div>`;
-    const maps = r.hm ? `<div class="schhero schhmbox">${hmap('A')}${hmap('D')}${legend}</div><div id="schhmd${ri}" class="schhmd"><p class="faint schtip">Toca num quadrado para ver os voos que ocupam essa faixa nesse dia.</p></div>` : '';
-    return `<div class="group-h">Pedidos sem slot · ${esc(al.name)}</div>
-      <p class="schsum"><b>${n0(T)}</b> movs sem slot. Pelos limites declarados da pista e do terminal, a hora pedida não cabe em <b>${n0(F)}</b>. ${verdict}</p>${maps}
-      <p class="faint schsrc" style="margin-top:8px">Estimativa com os limites declarados (${Object.keys(C).map(rl).join('; ')}), em janelas deslizantes de 5 minutos; a placa não entra na conta. Horas em ${tz}. ${ds.data.oag?.detail ? '«Só OAG»: um voo com slot só conta nas datas em que tem um voo à venda no OAG (mesma companhia, rota e sentido, hora pedida mais próxima, até 2 horas); charters e carga contam sempre. «OAG a outra hora»: a companhia vende o voo nesse dia, mas a mais de 2 horas da hora do slot; nessa faixa não conta.' : '«Só OAG»: cada voo com slot conta pela parte da sua rota que está no OAG (charters e carga contam sempre).'}</p>`;
+    const legend = `<div class="schhm-l"><span><i class="c cs"></i>slot confirmado</span><span><i class="c ca"></i>hora alternativa</span><span><i class="c c0"></i>sem slot, mas cabe</span><span><i class="c c1"></i>cabia só com o OAG</span><span><i class="c c2"></i>sem espaço</span></div>`;
+    const maps = r.hm ? `<div class="schhero schhmbox">${hmap('A')}${hmap('D')}${legend}</div><div id="schhmd${ri}" class="schhmd"><p class="faint schtip">${T ? 'Toca num quadrado para ver os voos que ocupam essa faixa nesse dia.' : ''}</p></div>` : '';
+    const sum = T ? `<b>${n0(T)}</b> movs sem slot. Pelos limites declarados da pista e do terminal, a hora pedida não cabe em <b>${n0(F)}</b>. ${verdict}`
+      : `Todos os dias pedidos têm slot${cnt('a') ? `: ${n0(cnt('s'))} com slot confirmado e <b>${n0(cnt('a'))}</b> com hora alternativa` : ' confirmado'}.`;
+    return `<div class="group-h">Slots por data · ${esc(al.name)}</div>
+      <p class="schsum">${sum}</p>${maps}
+      ${T ? '' : '<!--'}<p class="faint schsrc" style="margin-top:8px">Estimativa com os limites declarados (${Object.keys(C).map(rl).join('; ')}), em janelas deslizantes de 5 minutos; a placa não entra na conta. Horas em ${tz}. ${ds.data.oag?.detail ? '«Só OAG»: um voo com slot só conta nas datas em que tem um voo à venda no OAG (mesma companhia, rota e sentido, hora pedida mais próxima, até 2 horas); charters e carga contam sempre. «OAG a outra hora»: a companhia vende o voo nesse dia, mas a mais de 2 horas da hora do slot; nessa faixa não conta.' : '«Só OAG»: cada voo com slot conta pela parte da sua rota que está no OAG (charters e carga contam sempre).'}</p>${T ? '' : '-->'}`;
   }).join('');
 }
 // detalhe de um quadrado do mapa: os voos com slot que enchem a faixa pedida nessa data
@@ -3466,8 +3471,8 @@ function schHmDetail(ri, ad, wd, w) {
   const a = new Date(ds.data.wk0 + 'T12:00'); a.setDate(a.getDate() + 7 * w + wd);
   const when = `${DOW[wd][1]}, ${a.toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' })}`;
   const ch = r.hm?.[ad]?.[wd]?.[w]; const dir = ad === 'A' ? 'chegada' : 'partida';
-  const gs = r.blk.filter((g) => g[0] === ad && g[1] === wd && bit(g[9]));
-  if (ch === 's' && !gs.length) return `<div class="group-h">${when}</div><p class="schsum">A ${dir} tem slot nesta data.</p>`;
+  const gs = (r.blk || []).filter((g) => g[0] === ad && g[1] === wd && bit(g[9]));
+  if ((ch === 's' || ch === 'a') && !gs.length) return `<div class="group-h">${when}</div><p class="schsum">A ${dir} tem slot ${ch === 'a' ? 'nesta data, mas a uma <b>hora alternativa</b> (diferente da pedida)' : 'confirmado nesta data'}.</p>`;
   if (!gs.length) return `<div class="group-h">${when}</div><p class="schsum">Sem pedido nesta data.</p>`;
   return gs.map((g) => {
     const rules = Object.entries(g[8] || {}).filter(([, m]) => bit(m)).map(([k]) => (RL[k] ? RL[k](C[k]) : k));
