@@ -805,10 +805,11 @@ THEME.apply();
    Debrief — notas de reuniões com companhias aéreas
    Tudo fica no dispositivo (IndexedDB). Nada é enviado para servidores.
    ===================================================================== */
-const APP_VERSION = '1.34.0';
+const APP_VERSION = '1.34.1';
 const DATALOADER = false; // importação com o Data Loader (CSV): desligada por agora, sem acesso API ao Salesforce
 // Novidades de cada versão (a mais recente primeiro). Aparecem num cartão depois de cada atualização e em Definições → Novidades.
 const NOVIDADES = [
+  { v: '1.34.1', data: '16/12/2026', itens: ['Schedule S27, «Slots por data»: tocar num quadrado verde mostra, para cada voo desse dia, a hora pedida, a hora atribuída, a diferença e o código do OCS.'] },
   { v: '1.34.0', data: '16/12/2026', itens: ['Schedule S27: o mapa «Slots por data» aparece agora em todos os destinos, mesmo quando todos os voos têm slot. O verde separa-se em dois: cheio para slot confirmado, só contorno para hora alternativa.'] },
   { v: '1.33.1', data: '16/12/2026', itens: ['Schedule S27, mapa dos pedidos sem slot: nova marca «OAG a outra hora», para os voos que estão à venda nesse dia mas a mais de 2 horas da hora do slot (antes apareciam como «Não está no OAG»).'] },
   { v: '1.33.0', data: '16/12/2026', itens: ['Schedule S27, «Pedidos sem slot»: tocar num quadrado do mapa mostra os voos que ocupam essa faixa nesse dia, os limites atingidos e, voo a voo, se está no OAG nessa data. Substitui a lista «Voos que ocupam estas faixas».'] },
@@ -3454,7 +3455,7 @@ function schBlk(routes, ds) {
           <span></span>${months.map((m) => `<span class="schhm-m">${m ? `<i>${m}</i>` : ''}</span>`).join('')}
           ${rows.map((row, wd) => `<span class="schhm-d">${DOW[wd][0]}</span>${[...row].map((ch, w) => (ch === '.' ? '<i class="c"></i>' : `<button class="c c${ch}" data-hm="${ri}|${ad}|${wd}|${w}" aria-label="${DOW[wd][1]}, ${day(w, wd)}: ${TT[ch]}" title="${DOW[wd][1]}, ${day(w, wd)}: ${TT[ch]}"></button>`)).join('')}`).join('')}</div>`; };
     const legend = `<div class="schhm-l"><span><i class="c cs"></i>slot confirmado</span><span><i class="c ca"></i>hora alternativa</span><span><i class="c c0"></i>sem slot, mas cabe</span><span><i class="c c1"></i>cabia só com o OAG</span><span><i class="c c2"></i>sem espaço</span></div>`;
-    const maps = r.hm ? `<div class="schhero schhmbox">${hmap('A')}${hmap('D')}${legend}</div><div id="schhmd${ri}" class="schhmd"><p class="faint schtip">${T ? 'Toca num quadrado para ver os voos que ocupam essa faixa nesse dia.' : ''}</p></div>` : '';
+    const maps = r.hm ? `<div class="schhero schhmbox">${hmap('A')}${hmap('D')}${legend}</div><div id="schhmd${ri}" class="schhmd"><p class="faint schtip">${T ? 'Toca num quadrado para ver a hora pedida e a obtida, ou os voos que ocupam essa faixa nesse dia.' : 'Toca num quadrado para ver a hora pedida e a hora obtida.'}</p></div>` : '';
     const sum = T ? `<b>${n0(T)}</b> movs sem slot. Pelos limites declarados da pista e do terminal, a hora pedida não cabe em <b>${n0(F)}</b>. ${verdict}`
       : `Todos os dias pedidos têm slot${cnt('a') ? `: ${n0(cnt('s'))} com slot confirmado e <b>${n0(cnt('a'))}</b> com hora alternativa` : ' confirmado'}.`;
     return `<div class="group-h">Slots por data · ${esc(al.name)}</div>
@@ -3472,9 +3473,14 @@ function schHmDetail(ri, ad, wd, w) {
   const when = `${DOW[wd][1]}, ${a.toLocaleDateString('pt-PT', { day: 'numeric', month: 'long' })}`;
   const ch = r.hm?.[ad]?.[wd]?.[w]; const dir = ad === 'A' ? 'chegada' : 'partida';
   const gs = (r.blk || []).filter((g) => g[0] === ad && g[1] === wd && bit(g[9]));
-  if ((ch === 's' || ch === 'a') && !gs.length) return `<div class="group-h">${when}</div><p class="schsum">A ${dir} tem slot ${ch === 'a' ? 'nesta data, mas a uma <b>hora alternativa</b> (diferente da pedida)' : 'confirmado nesta data'}.</p>`;
+  // slots atribuídos nesta data: hora pedida e hora obtida
+  const hs = (r.hs || []).filter((h) => h[1] === ad && h[2] === wd && bit(h[6]));
+  const CC = (c) => (c[0] === 'R' ? `pista (${c})` : c[0] === 'T' ? `terminal (${c})` : c);
+  const dlt = (h) => { const m = (+h[4].slice(0, 2) * 60 + +h[4].slice(2)) - (+h[3].slice(0, 2) * 60 + +h[3].slice(2)); const v = ((m + 720) % 1440 + 1440) % 1440 - 720; const a = Math.abs(v); return !v ? '' : `${a >= 60 ? `${Math.floor(a / 60)} h${a % 60 ? ' ' + String(a % 60).padStart(2, '0') : ''}` : `${a} min`} mais ${v > 0 ? 'tarde' : 'cedo'}`; };
+  const hsH = hs.length ? `<div class="list">${hs.map((h) => `<div class="row schrow"><div class="main"><div class="t">${esc(h[0])}</div><div class="s">${h[5] ? `pedida ${hm(h[3])} → atribuída <b>${hm(h[4])}</b></div><div class="s">${dlt(h) || 'mesma hora, ainda por confirmar'} · ${esc(CC(h[5]))}` : `slot confirmado à hora pedida`}</div></div><div class="schn"><b>${hm(h[4])}</b><span>${ad === 'A' ? 'chega' : 'parte'}</span></div></div>`).join('')}</div>` : '';
+  if ((ch === 's' || ch === 'a') && !gs.length) return `<div class="group-h">${when} · ${dir}</div>${hsH || `<p class="schsum">A ${dir} tem slot ${ch === 'a' ? 'a uma hora alternativa' : 'confirmado'} nesta data.</p>`}`;
   if (!gs.length) return `<div class="group-h">${when}</div><p class="schsum">Sem pedido nesta data.</p>`;
-  return gs.map((g) => {
+  return (hsH ? `<div class="group-h">${when} · ${dir} · com slot</div>${hsH}` : '') + gs.map((g) => {
     const rules = Object.entries(g[8] || {}).filter(([, m]) => bit(m)).map(([k]) => (RL[k] ? RL[k](C[k]) : k));
     const by = g[6].filter((b) => bit(b[8]));
     if (!by.length) return `<div class="group-h">${when} · ${dir} ${hm(g[2])}</div><p class="schsum">Sem slot, mas a hora pedida cabe nos limites declarados nesta data: a falta de slot terá outra razão.</p>`;
