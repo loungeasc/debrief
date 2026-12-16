@@ -649,26 +649,19 @@ details.setgrp .setbody{padding:0 14px 14px;border-top:1px solid var(--line);pad
 .kpills .kpill{margin-left:0}
 .kpill.kC{background:var(--warn-soft);color:var(--warn)}
 .kpill.kG{background:var(--accent-soft);color:var(--accent)}
-.schprov{font-size:12.5px;line-height:1.45;color:var(--ink-2);background:var(--warn-soft);border-radius:12px;padding:10px 12px;margin:0 0 12px}
-.schphead{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:8px}
-.schphead small{display:block;font-size:12px;color:var(--ink-2)}
-.schpbar{display:flex;height:6px;border-radius:999px;overflow:hidden;background:var(--surface);margin:0 0 8px}
-.schpbar i{display:block;height:100%}
-.schpbar .ok,.schpdot.ok{background:var(--ok)}.schpbar .alt,.schpdot.alt{background:var(--warn)}.schpbar .none,.schpdot.none{background:var(--danger)}
-.schprow{display:grid;grid-template-columns:8px 1fr auto;align-items:center;column-gap:8px;padding:2px 0}
-.schprow span{color:var(--ink)}
-.schprow b{color:var(--ink)!important;font-variant-numeric:tabular-nums;text-align:right}
-.schprow small{grid-column:2/4;font-size:11.5px;color:var(--ink-2);margin-top:-1px}
-.schpdot{width:8px;height:8px;border-radius:50%}
-.schpfoot{margin:6px 0 0;font-size:11.5px;color:var(--ink-3)}
-.schloglink{flex:none;margin:-2px -4px 0 0;display:inline-flex;align-items:center;gap:4px;font-weight:600;color:var(--ink);background:var(--surface);border-radius:999px;padding:4px 10px;text-decoration:none;font-size:12.5px}
+.schprov .schkpis.in{margin:10px 0 0}
+.schprov .schkpis.in>div{background:var(--surface)}
+.schprov .schkpis b{display:block;margin:0;color:var(--ink)}
+.schprov .schkpis small{display:flex;flex-direction:column;font-size:11px;line-height:1.4;color:var(--ink-2);margin-top:4px}
+.schprov .schkpis small span{font-size:inherit;color:inherit;white-space:nowrap}
+.schprov .acts{align-items:center;justify-content:space-between;margin-top:10px}
+.schpnote{font-size:12px;color:var(--ink-2)}
 .schlog>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;padding:2px 0}
 .schlog>summary::-webkit-details-marker{display:none}
 .schlog>summary::before{content:'▸';color:var(--ink-3);margin-right:2px}
 .schlog[open]>summary::before{content:'▾'}
 .schlogsum{margin-left:auto;font-size:13px}
 .schlognota{font-size:14px;margin:8px 0 10px;line-height:1.45}
-.schprov b{color:var(--warn)}
 .schsegs{display:flex;flex-direction:column;gap:6px;margin:0 0 12px}
 .schsegs .schseg{margin:0}
 .schseg button.off{opacity:.38;cursor:not-allowed}
@@ -793,11 +786,11 @@ THEME.apply();
    Debrief — notas de reuniões com companhias aéreas
    Tudo fica no dispositivo (IndexedDB). Nada é enviado para servidores.
    ===================================================================== */
-const APP_VERSION = '1.27.1';
+const APP_VERSION = '1.27.2';
 const DATALOADER = false; // importação com o Data Loader (CSV): desligada por agora, sem acesso API ao Salesforce
 // Novidades de cada versão (a mais recente primeiro). Aparecem num cartão depois de cada atualização e em Definições → Novidades.
 const NOVIDADES = [
-  { v: '1.27.1', data: '16/12/2026', itens: ['Schedule S27 provisório: aviso do estado dos slots mais fácil de ler — uma barra com confirmado, hora alternativa e sem slot, uma linha para cada um com a divisão pista / terminal / outros, e a versão do OCS com data, hora e fuso (UTC ou local).'] },
+  { v: '1.27.2', data: '16/12/2026', itens: ['Schedule S27 provisório: aviso do estado dos slots mais fácil de ler: três quadrados (confirmado, hora alternativa, sem slot) com a divisão pista / terminal / outros, e a versão do OCS com data, hora e fuso (UTC ou local).'] },
   { v: '1.27.0', data: '14/12/2026', itens: ['Schedule S27 provisório: novo registo de alterações («Alterações», no aviso amarelo). Cada versão do OCS fica com o resumo do que mudou face à anterior: totais, rotas novas e que saem, WF que mudam e rotas com outro período.'] },
   { v: '1.26.1', data: '04/12/2026', itens: ['Schedule S27 provisório: o estado dos slots passa a contar movimentos (chegadas + partidas) e divide a hora alternativa e o «sem slot» pelo código do OCS: R (pista), T (terminal) e outros.'] },
   { v: '1.26.0', data: '26/11/2026', itens: ['Ficha da companhia: tocar no nome da companhia (nas Reuniões e nos Contactos) abre todas as reuniões que já houve com ela e os contactos associados, incluindo os do diretório Salesforce.', 'Histórico do Salesforce: as reuniões registadas no Salesforce passaram para o Debrief, com os eventos respetivos (Routes, CONNECT, IATA Slot Conference…), todas como exportadas.', 'Contactos: já não é possível ter dois contactos com o mesmo email; se acontecer, os dois juntam-se num só.'] },
@@ -3520,13 +3513,13 @@ async function viewSchedule(code, code2) {
     // versão do OCS a partir do nome: OPOS27_16DEC26_1540[_LT]
     const fn = (x.data.file || '').replace(/\.csv$/i, ''); const m = fn.match(/_(\d{2})([A-Z]{3})(\d{2})_(\d{2})(\d{2})(_LT)?$/i);
     const MES = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, OCT: 10, NOV: 11, DEC: 12 };
-    const ver = m && MES[m[2].toUpperCase()] ? `versão de ${m[1]}/${String(MES[m[2].toUpperCase()]).padStart(2, '0')} às ${m[4]}:${m[5]} · horas ${m[6] ? 'locais' : 'UTC'}` : esc(fn);
+    const ver = m && MES[m[2].toUpperCase()] ? `versão de ${m[1]}/${String(MES[m[2].toUpperCase()]).padStart(2, '0')} às ${m[4]}:${m[5]} (horas ${m[6] ? 'locais' : 'UTC'})` : esc(fn);
     const nlog = (x.data.log || []).length;
-    const row = (k, lbl, v, sub) => `<div class="schprow"><i class="schpdot ${k}"></i><span>${lbl}</span><b>${p0(v)}</b>${sub ? `<small>${sub}</small>` : ''}</div>`;
-    return `<div class="schprov"><div class="schphead"><div><b>${x.season} provisório</b><small title="${esc(fn)}">Pedidos de slots no OCS · ${ver}</small></div>${nlog > 1 ? `<a class="schloglink" href="#/schedule/log">${ico('list', 'sm')} Alterações <span class="faint">${nlog - 1}</span></a>` : ''}</div>`
-      + `<div class="schpbar" role="img" aria-label="${p0(sl.ok)} com slot confirmado, ${p0(sl.alt)} com hora alternativa, ${p0(sl.none)} sem slot"><i class="ok" style="width:${p(sl.ok)}%"></i><i class="alt" style="width:${p(sl.alt)}%"></i><i class="none" style="width:${p(sl.none)}%"></i></div>`
-      + row('ok', 'Slot confirmado', sl.ok) + row('alt', 'Hora alternativa', sl.alt, why('alt')) + row('none', 'Ainda sem slot', sl.none, why('none'))
-      + `<p class="schpfoot">${sl.u === 'mov' ? '% dos movs (chegadas + partidas). ' : ''}Vai mudar até ao início da época.</p></div>`; }).join('');
+    // mesmo desenho dos outros avisos (banner) e dos quadrados de indicadores (schkpis)
+    const tile = (v, lbl, k) => { const d = why(k); return `<div><b>${p0(v)}</b><span>${lbl}</span>${d ? `<small>${d.split(' · ').map((t) => `<span>${t}</span>`).join('')}</small>` : ''}</div>`; };
+    return `<div class="banner warn schprov">${ico('plane')}<div class="grow"><b>${x.season} provisório</b>Pedidos de slots no OCS, ${ver}. Vai mudar até ao início da época.`
+      + `<div class="schkpis in">${tile(sl.ok, 'slot confirmado')}${tile(sl.alt, 'hora alternativa', 'alt')}${tile(sl.none, 'ainda sem slot', 'none')}</div>`
+      + `<div class="acts"><span class="schpnote">${sl.u === 'mov' ? '% dos movs (chegadas + partidas)' : ''}</span>${nlog > 1 ? `<a class="btn sm" href="#/schedule/log">${ico('list')} Alterações <span class="faint">${nlog - 1}</span></a>` : ''}</div></div></div>`; }).join('');
 
   const paint = () => {
     if (!SCH.has()) {
