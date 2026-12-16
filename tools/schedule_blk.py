@@ -15,8 +15,10 @@ A placa (39 posições) não entra na conta.
 
 Cada rota com movs sem slot fica com  blk = [grupo, ...], um grupo por sentido, dia da semana e hora pedida:
   [A/D, dia (0=seg), 'HHMM' pedida, nº de datas, datas sem espaço hoje, datas sem espaço só com o que está no OAG,
-   [[voo, A/D, aeroporto, companhia (ICAO), 'HHMM', nº de datas em que pesa, marca OAG ('Y','P','N' ou ''), % no OAG], ...], nº de outros voos,
-   {regra: nº de datas em que essa regra não deixa caber}]      regras: M60 A60 M15 A15 M5 PA PD
+   [[voo, A/D, aeroporto, companhia (ICAO), 'HHMM', nº de datas em que pesa, marca OAG ('Y','P','N' ou ''), % no OAG,
+     semanas em que pesa, semanas em que pesa e está à venda], ...], 0,
+   {regra: semanas em que essa regra não deixa caber}, semanas com pedido]      regras: M60 A60 M15 A15 M5 PA PD
+«Semanas» é um número: o bit w (1, 2, 4, 8…) está ligado se for a semana w da época (cada grupo é um só dia da semana).
 e com  hm = {'A': [7 linhas], 'D': [7 linhas]}  — um mapa por sentido, uma linha por dia da semana (seg…dom) e um carácter por semana da época:
   '.' sem voo · 's' com slot · '0' sem slot mas cabe nos limites · '1' sem espaço, mas cabia só com o que está no OAG · '2' sem espaço
 «Só com o que está no OAG»: com o OAG detalhado, um mov com slot conta se tiver voo à venda nesse dia; sem ele,
@@ -120,8 +122,9 @@ def main(season, ocs, oagf=None):
         if 0 <= w < nw and '.s012'.index(ch) > '.s012'.index(m[w]): m[w] = ch
     for (c, ap, ad, wd, req), dates in want.items():
         t = int(req[:2]) * 60 + int(req[2:]) // 5 * 5; full = oagfull = 0; who = collections.Counter(); whos = collections.Counter(); why = collections.Counter()
+        wm = collections.Counter(); wsm = collections.Counter(); dm = 0
         for x, seats in dates.items():
-            hs = held.get(x, []); hit = set(); oag = False
+            hs = held.get(x, []); hit = set(); oag = False; bit = 1 << max(0, (x - wk0).days // 7); dm |= bit
             for rule, (span, dirs, what) in RULES.items():
                 if ad not in dirs: continue
                 add = seats if what == 's' else 1; lim = CAP[rule]; bad = False
@@ -131,11 +134,13 @@ def main(season, ocs, oagf=None):
                     if sum(val(h, 0) for h in inw) + add > lim:
                         bad = True; hit.update(inw)
                     if sum(val(h, 1) for h in inw) + add > lim + 1e-9: oag = True
-                if bad: why[rule] += 1
+                if bad: why[rule] |= bit
             if hit:
                 full += 1
                 for h in hit:
                     kk = (h[1], h[2], h[3], h[4], '%02d%02d' % divmod(h[0], 60), h[6]); who[kk] += 1; whos[kk] += h[5]
+                    wm[kk] |= bit
+                    if h[5] > 1 - 1e-9: wsm[kk] |= bit
             if oag: oagfull += 1
             cell((c, ap), ad, x, '2' if oag else '1' if hit else '0')
         def mark(kk):
@@ -143,8 +148,8 @@ def main(season, ocs, oagf=None):
             pct = round(100 * whos[kk] / who[kk])
             return ('N' if whos[kk] < 1e-9 else 'Y' if (whos[kk] > who[kk] - 1e-9 if sold is not None else pct >= 90) else 'P'), pct
         rank = sorted(who.items(), key=lambda kv: ({'N': 0, 'P': 1, '': 2, 'Y': 3}[mark(kv[0])[0]], -kv[1], kv[0][4]))
-        by = [[k[0], k[1], k[2], k[3], k[4], n, *mark(k)] for k, n in rank[:TOP]]
-        blk[(c, ap)].append([ad, wd, req, len(dates), full, oagfull, by, max(0, len(rank) - TOP), dict(why)])
+        by = [[k[0], k[1], k[2], k[3], k[4], n, *mark(k), wm[k], wsm[k]] for k, n in rank]
+        blk[(c, ap)].append([ad, wd, req, len(dates), full, oagfull, by, 0, dict(why), dm])
     for (c, ap), ads in rheld.items():
         if (c, ap) in hmap:
             for ad, xs in ads.items():
