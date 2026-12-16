@@ -164,7 +164,10 @@ def read_ocs(path, d0, d1):
         a, b = ocs_date(r['START DATE']), ocs_date(r['END DATE'])
         freq = (r.get('FREQ') or '').strip()
         ac = (r.get('AC') or '').strip()
-        base = {'al': al, 'ap': (r.get('O/D') or '').strip(), 'mov': (r.get('A/D') or 'D').strip()[:1], 'h': hhmm,
+        cc = (r.get('CLEAR CODE') or '').strip().upper()
+        slk = 'ok' if cc == 'OK' else 'none' if (r.get('TIME') or '').strip() == '9999' else 'alt'
+        slf = '' if slk == 'ok' else 'R' if cc[:1] == 'R' else 'T' if cc[:1] == 'T' else 'O'
+        base = {'al': al, 'ap': (r.get('O/D') or '').strip(), 'mov': (r.get('A/D') or 'D').strip()[:1], 'h': hhmm, 'sl': (slk, slf),
                 'ac': AC_IATA.get(ac, ac), 'cap': int((r.get('SEAT') or '0').strip() or 0), 'st': st,
                 'via': '' if (r.get('L/N') or '').strip() == (r.get('O/D') or '').strip() else (r.get('L/N') or '').strip(), 'country': ''}
         day = max(a, d0)
@@ -224,7 +227,7 @@ def main(path, season, d0, d1, *refs):
         ap, al = f['ap'], f['al']
         if not ap or not al or ap == 'OPO': continue          # OPO = regresso ao Porto (divergência)
         country.setdefault(ap, f['country'] or COUNTRY_FIX.get(ap, '') or OCS_COUNTRY.get(ap, ''))
-        mov[(ap, al, f['st'])][f['mov']].append({'d': f['d'], 'h': f['h'], 'ac': f['ac'], 'cap': f['cap'], 'via': f['via']})
+        mov[(ap, al, f['st'])][f['mov']].append({'d': f['d'], 'h': f['h'], 'ac': f['ac'], 'cap': f['cap'], 'via': f['via'], 'sl': f.get('sl')})
     routes = []
     for (ap, al, k), m in mov.items():
         fl = m['D'] or m['A']                                 # WF (frequências semanais), dias e horas: pelas partidas (só chegadas: as chegadas)
@@ -256,6 +259,13 @@ def main(path, season, d0, d1, *refs):
             'l': max(f['d'] for f in mv).isoformat(), 'wk': wkc, 'h': times,
             'ac': [a for a, _ in acc.most_common(3)], 'cap': capc.most_common(1)[0][0] if capc else 0,
         }
+        if any(f['sl'] for f in mv):
+            # estado dos slots desta rota, em movs: [ok, alt, sem, altR, altT, altO, semR, semT, semO]
+            SLI = {('ok', ''): [0], ('alt', 'R'): [1, 3], ('alt', 'T'): [1, 4], ('alt', 'O'): [1, 5], ('none', 'R'): [2, 6], ('none', 'T'): [2, 7], ('none', 'O'): [2, 8]}
+            sl = [0] * 9
+            for f in mv:
+                for i in SLI.get(f['sl'], []): sl[i] += 1
+            r['sl'] = sl
         if not m['D']: r['arr'] = 1
         if len(opw) < 3: r['p'] = 1; r['dt'] = sorted({f['d'].isoformat() for f in fl})
         r['k'] = k

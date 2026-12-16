@@ -786,10 +786,11 @@ THEME.apply();
    Debrief — notas de reuniões com companhias aéreas
    Tudo fica no dispositivo (IndexedDB). Nada é enviado para servidores.
    ===================================================================== */
-const APP_VERSION = '1.27.3';
+const APP_VERSION = '1.28.0';
 const DATALOADER = false; // importação com o Data Loader (CSV): desligada por agora, sem acesso API ao Salesforce
 // Novidades de cada versão (a mais recente primeiro). Aparecem num cartão depois de cada atualização e em Definições → Novidades.
 const NOVIDADES = [
+  { v: '1.28.0', data: '16/12/2026', itens: ['Schedule S27 provisório: na página de uma companhia, destino ou país, o aviso dos slots (confirmado, hora alternativa, sem slot) mostra só os movs dessa companhia, destino ou país. Os filtros Regular / Charter / Desdobramento também contam.'] },
   { v: '1.27.3', data: '16/12/2026', itens: ['Schedule S27 provisório: a divisão pista / terminal / outros passa a ser em % de cada quadrado (por exemplo, dos movs com hora alternativa) e não do total.'] },
   { v: '1.27.2', data: '16/12/2026', itens: ['Schedule S27 provisório: aviso do estado dos slots mais fácil de ler: três quadrados (confirmado, hora alternativa, sem slot) com a divisão pista / terminal / outros, e a versão do OCS com data, hora e fuso (UTC ou local).'] },
   { v: '1.27.0', data: '14/12/2026', itens: ['Schedule S27 provisório: novo registo de alterações («Alterações», no aviso amarelo). Cada versão do OCS fica com o resumo do que mudou face à anterior: totais, rotas novas e que saem, WF que mudam e rotas com outro período.'] },
@@ -3237,6 +3238,7 @@ function schMerge(rs) {
   const out = { ...base, ks, wk, t: rs.reduce((a, r) => a + r.t, 0), tq: rs.reduce((a, r) => a + (r.tq ?? r.t), 0), s: rs.reduce((a, r) => a + r.s, 0),
     f: rs.map((r) => r.f).sort()[0], l: rs.map((r) => r.l).sort().pop(), n: wk.filter(Boolean).length,
     ac: [...new Set(rs.flatMap((r) => r.ac))].slice(0, 3), arr: rs.every((r) => r.arr) ? 1 : undefined };
+  if (rs.some((r) => r.sl)) out.sl = schSlSum(rs);
   delete out.ch;
   if (reg.length) {
     out.p = undefined; out.dt = undefined;
@@ -3247,6 +3249,8 @@ function schMerge(rs) {
   } else { out.p = 1; out.dt = [...new Set(pon.flatMap((r) => r.dt || []))].sort(); }
   return out;
 }
+// estado dos slots (OCS) de um conjunto de rotas: r.sl = [ok, alt, sem, altR, altT, altO, semR, semT, semO] em movs
+function schSlSum(rs) { const t = Array(9).fill(0); for (const r of rs) (r.sl || []).forEach((v, i) => (t[i] += v || 0)); return t; }
 function schFilter(d, cls) {
   const by = new Map();
   for (const r of d.r) { const k = r.k || (r.ch ? 'C' : 'J'); if (!cls.includes(k)) continue; const key = r.a + '|' + r.c; (by.get(key) || by.set(key, []).get(key)).push(r); }
@@ -3501,11 +3505,19 @@ async function viewSchedule(code, code2) {
     const c = schCls(); const A = SCH.cur(); const n = A ? SCH.clsCount(A.season) : {};
     return `<div class="chips schcls" role="group" aria-label="Tipo de voo">${['J', 'C', 'G'].map((k) => `<button class="chip k${k} ${c.includes(k) ? 'on' : ''}" data-schcls="${k}" aria-pressed="${c.includes(k)}">${c.includes(k) ? ico('check', 'sm') : ''}${SCH_K[k]}${n[k] != null ? ` <small>${kNum(n[k])}</small>` : ''}</button>`).join('')}</div>${c !== 'JCG' ? `<p class="schclsnote">A mostrar só: ${[...c].map((k) => SCH_K[k].toLowerCase()).join(', ')}. <button class="linkbtn" data-schcls="all">Mostrar tudo</button></p>` : ''}`;
   };
+  // SCOPE: na página de uma companhia, destino ou país, o aviso do S27 provisório mostra os slots só dessas rotas
+  let SCOPE = null;
   const top = (title, sub, back) => `<div class="top">${back ? `<button class="ibtn" data-back aria-label="Voltar">${ico('back')}</button>` : ''}<h1>${title}<small>${sub}</small></h1></div>${seg()}${clsChips()}${(() => { const c = SCH.ctx(); return prov(c.A, c.B); })()}`;
   const none = (title, txt) => `<div class="schnone"><div class="art">${ico('plane', 'lg')}</div><h2>${title}</h2><p>${txt}</p></div>`;
   const src = (ds) => `<p class="faint schsrc">WF = frequências semanais (partidas do Porto), nos destinos, companhias e voos. Movs = chegadas + partidas, nos totais; os lugares somam os dois sentidos. Fonte: ${esc(ds.data.file || 'Schedule Report')}${ds.data.src === 'OCS' ? ' (OCS, pedidos de slots)' : ''}.</p>`;
   // época provisória (pedidos de slots no OCS): aviso com o estado dos slots (barra + 3 linhas)
-  const prov = (...dss) => dss.filter((x) => x?.data?.prov).map((x) => { const sl = x.data.slots || {}; const t = (sl.ok || 0) + (sl.alt || 0) + (sl.none || 0) || 1;
+  const prov = (...dss) => dss.filter((x) => x?.data?.prov).map((x) => {
+    // rotas em causa: as da página (companhia, destino, país) ou todas as da época, já filtradas pelas classes escolhidas
+    const rs = SCOPE ? SCOPE.fn(x) : x.idx.flatMap((z) => [...z.reg, ...z.pon]);
+    let sl = x.data.slots || {};
+    if (rs.some((r) => r.sl)) { const v = schSlSum(rs); sl = { u: 'mov', ok: v[0], alt: v[1], none: v[2], altR: v[3], altT: v[4], altO: v[5], noneR: v[6], noneT: v[7], noneO: v[8] }; }
+    else if (SCOPE) sl = {};
+    const t0 = (sl.ok || 0) + (sl.alt || 0) + (sl.none || 0); const t = t0 || 1;
     const p = (v) => ((v || 0) / t) * 100;
     const p1 = (v, tt) => { const x = tt ? ((v || 0) / tt) * 100 : p(v); return !v ? '0%' : x < 0.1 ? '<0,1%' : x.toLocaleString('pt-PT', { maximumFractionDigits: 1 }) + '%'; };
     const p0 = (v) => { const x = p(v); return !v ? '0%' : x < 1 ? '<1%' : Math.round(x) + '%'; };
@@ -3518,9 +3530,12 @@ async function viewSchedule(code, code2) {
     const nlog = (x.data.log || []).length;
     // mesmo desenho dos outros avisos (banner) e dos quadrados de indicadores (schkpis)
     const tile = (v, lbl, k) => { const d = why(k); return `<div><b>${p0(v)}</b><span>${lbl}</span>${d ? `<small>${d.split(' · ').map((t) => `<span>${t}</span>`).join('')}</small>` : ''}</div>`; };
-    return `<div class="banner warn schprov">${ico('plane')}<div class="grow"><b>${x.season} provisório</b>Pedidos de slots no OCS, ${ver}. Vai mudar até ao início da época.`
-      + `<div class="schkpis in">${tile(sl.ok, 'slot confirmado')}${tile(sl.alt, 'hora alternativa', 'alt')}${tile(sl.none, 'ainda sem slot', 'none')}</div>`
-      + `<div class="acts"><span class="schpnote">${sl.u === 'mov' ? '% dos movs (chegadas + partidas)' : ''}</span>${nlog > 1 ? `<a class="btn sm" href="#/schedule/log">${ico('list')} Alterações <span class="faint">${nlog - 1}</span></a>` : ''}</div></div></div>`; }).join('');
+    const who = SCOPE ? ` · ${esc(SCOPE.label)}` : '';
+    const tiles = t0 ? `<div class="schkpis in">${tile(sl.ok, 'slot confirmado')}${tile(sl.alt, 'hora alternativa', 'alt')}${tile(sl.none, 'ainda sem slot', 'none')}</div>` : '';
+    const note = !t0 ? (SCOPE ? `Sem voos no ${x.season}.` : '') : `% dos ${(t0).toLocaleString('pt-PT')} movs ${SCOPE ? `de ${esc(SCOPE.label)} ` : ''}(chegadas + partidas)`;
+    return `<div class="banner warn schprov">${ico('plane')}<div class="grow"><b>${x.season} provisório${who}</b>Pedidos de slots no OCS, ${ver}. Vai mudar até ao início da época.`
+      + tiles
+      + `<div class="acts"><span class="schpnote">${sl.u === 'mov' || !t0 ? note : ''}</span>${nlog > 1 ? `<a class="btn sm" href="#/schedule/log">${ico('list')} Alterações <span class="faint">${nlog - 1}</span></a>` : ''}</div></div></div>`; }).join('');
 
   const paint = () => {
     if (!SCH.has()) {
@@ -3528,6 +3543,7 @@ async function viewSchedule(code, code2) {
       view.innerHTML = `<div class="page"><div class="top"><h1>Schedule</h1></div><div class="empty"><div class="art">${ico('plane', 'lg')}</div><h2>Schedule</h2><p>${esc(msg)}</p>${Sync.on() ? '<button class="btn" data-schref>Tentar outra vez</button>' : ''}</div></div>`;
       return;
     }
+    SCOPE = null;
     if (code === 'c' && code2) return paintAirline(code2.toUpperCase());
     if (code === 'p' && code2) { let k = code2; try { k = decodeURIComponent(code2); } catch (er) {} return paintCountry(k); }
     if (code === 'log') return paintLog();
@@ -3604,6 +3620,7 @@ async function viewSchedule(code, code2) {
   const paintAirport = (a) => {
     const { cmp, A, B } = SCH.ctx();
     const x = A.idx.find((y) => y.a === a); const y = B?.idx.find((z) => z.a === a); const p = SCH.apInfo(a);
+    SCOPE = { label: p.city || a, fn: (ds) => { const z = ds.idx.find((o) => o.a === a); return z ? [...z.reg, ...z.pon] : []; } };
     const sub = esc([a, p.apt, p.country].filter(Boolean).join(' · '));
     if (!x && !y) { view.innerHTML = `<div class="page schpage">${top(esc(p.city || a), sub, true)}${none(`Sem voos para ${esc(a)}`, `Nenhuma companhia voa do Porto para este aeroporto no ${esc(cmp ? A.season + ' nem no ' + B.season : A.season)}.`)}</div>`; return; }
     if (!cmp) {
@@ -3664,6 +3681,7 @@ async function viewSchedule(code, code2) {
   const paintCountry = (k) => {
     const { cmp, A, B } = SCH.ctx();
     const x = schCountries(A).find((o) => o.country === k); const y = cmp ? schCountries(B).find((o) => o.country === k) : null;
+    SCOPE = { label: k, fn: (ds) => (schCountries(ds).find((o) => o.country === k)?.aps || []).flatMap((z) => [...z.reg, ...z.pon]) };
     const sub = esc(schIso(k));
     if (!x && !y) { view.innerHTML = `<div class="page schpage">${top(esc(k), sub, true)}${none(`Sem voos para ${esc(k)}`, `Nenhuma companhia voa do Porto para este país no ${esc(cmp ? A.season + ' nem no ' + B.season : A.season)}.`)}</div>`; return; }
     const als = schItemsCtyAl(x, y, A).filter((it) => it.a.w || it.a.t || (cmp && (it.b.w || it.b.t)));
@@ -3708,6 +3726,7 @@ async function viewSchedule(code, code2) {
     if (!all.some((ds) => ds.data.al[c])) { for (const ds of all) { const hit = Object.entries(ds.data.al).find(([, v]) => v[1] === c0); if (hit) { c = hit[0]; break; } } }
     const al = SCH.al(c, A); const x = A.als.find((y) => y.c === c); const y = B?.als.find((z) => z.c === c);
     const sub = esc([al.iata, c].filter(Boolean).join(' · '));
+    SCOPE = { label: al.name, fn: (ds) => { const z = ds.als.find((o) => o.c === c); return z ? [...z.reg, ...z.pon] : []; } };
     if (!x && !y) { view.innerHTML = `<div class="page schpage">${top(esc(al.name), sub, true)}${none(`${esc(al.name)} não voa do Porto`, `Sem voos no ${esc(cmp ? A.season + ' nem no ' + B.season : A.season)}.`)}</div>`; return; }
     const head = (o) => `<div class="schalhead">${badge(al.iata || c)}<div><div class="nm">${esc(al.name)}</div><div class="sb">${sub}</div></div></div>`;
     if (!cmp) {
