@@ -17,6 +17,8 @@ Cada rota com movs sem slot fica com  blk = [grupo, ...], um grupo por sentido, 
   [A/D, dia (0=seg), 'HHMM' pedida, nº de datas, datas sem espaço hoje, datas sem espaço só com o que está no OAG,
    [[voo, A/D, aeroporto, companhia (ICAO), 'HHMM', nº de datas em que pesa, marca OAG ('Y','P','N' ou ''), % no OAG], ...], nº de outros voos,
    {regra: nº de datas em que essa regra não deixa caber}]      regras: M60 A60 M15 A15 M5 PA PD
+e com  hm = {'A': [7 linhas], 'D': [7 linhas]}  — um mapa por sentido, uma linha por dia da semana (seg…dom) e um carácter por semana da época:
+  '.' sem voo · 's' com slot · '0' sem slot mas cabe nos limites · '1' sem espaço, mas cabia só com o que está no OAG · '2' sem espaço
 «Só com o que está no OAG»: com o OAG detalhado, um mov com slot conta se tiver voo à venda nesse dia; sem ele,
 conta pela fração da sua rota que está no OAG (estimativa). Charters, carga e posicionamentos contam sempre.
 A marca de cada voo da lista é a % das datas em que pesa e está à venda.
@@ -81,6 +83,7 @@ def main(season, ocs, oagf=None):
     sale = {(r['c'], r['a']): r['sale'] for r in d['r'] if r.get('sale')}
     held = collections.defaultdict(list)      # data -> [(min, voo, A/D, aeroporto, cia, peso OAG, marca, %, lugares)]
     want = collections.defaultdict(dict)      # (cia, aeroporto, A/D, dia, hora pedida) -> {data: lugares}
+    rheld = collections.defaultdict(lambda: collections.defaultdict(set))   # (cia, aeroporto) -> A/D -> datas com slot
     sold = oag_sold(ocs, oagf, d0, d1) if oagf else None
     for li, r in enumerate(csv.DictReader(open(ocs, encoding='utf-8-sig'))):
         r = {k.strip(): (v or '').strip() for k, v in r.items() if k}
@@ -105,10 +108,16 @@ def main(season, ocs, oagf=None):
         else: k, w = '', 1.0
         if sold is not None and ty in 'JG': k = 'J'
         m = int(t[:2]) * 60 + int(t[2:])
+        if ty in 'JCG': rheld[(c, ap)][r['A/D']].update(days)
         for x in days:
             wx = (1.0 if (li, x) in sold else 0.0) if (sold is not None and ty in 'JG') else w
             held[x].append((m, ' '.join(sn.split()), r['A/D'], ap, c, wx, k, 0, seats))
     blk = collections.defaultdict(list)
+    wk0 = dt.date.fromisoformat(d['wk0']); nw = d['nw']; hmap = {}
+    def cell(k, ad, x, ch):
+        m = hmap.setdefault(k, {'A': [['.'] * nw for _ in range(7)], 'D': [['.'] * nw for _ in range(7)]})[ad][x.weekday()]
+        w = (x - wk0).days // 7
+        if 0 <= w < nw and '.s012'.index(ch) > '.s012'.index(m[w]): m[w] = ch
     for (c, ap, ad, wd, req), dates in want.items():
         t = int(req[:2]) * 60 + int(req[2:]) // 5 * 5; full = oagfull = 0; who = collections.Counter(); whos = collections.Counter(); why = collections.Counter()
         for x, seats in dates.items():
@@ -128,6 +137,7 @@ def main(season, ocs, oagf=None):
                 for h in hit:
                     kk = (h[1], h[2], h[3], h[4], '%02d%02d' % divmod(h[0], 60), h[6]); who[kk] += 1; whos[kk] += h[5]
             if oag: oagfull += 1
+            cell((c, ap), ad, x, '2' if oag else '1' if hit else '0')
         def mark(kk):
             if not kk[5]: return '', 100
             pct = round(100 * whos[kk] / who[kk])
@@ -135,15 +145,22 @@ def main(season, ocs, oagf=None):
         rank = sorted(who.items(), key=lambda kv: ({'N': 0, 'P': 1, '': 2, 'Y': 3}[mark(kv[0])[0]], -kv[1], kv[0][4]))
         by = [[k[0], k[1], k[2], k[3], k[4], n, *mark(k)] for k, n in rank[:TOP]]
         blk[(c, ap)].append([ad, wd, req, len(dates), full, oagfull, by, max(0, len(rank) - TOP), dict(why)])
-    for r in d['r']: r.pop('blk', None)
+    for (c, ap), ads in rheld.items():
+        if (c, ap) in hmap:
+            for ad, xs in ads.items():
+                for x in xs: cell((c, ap), ad, x, 's')
+    for r in d['r']: r.pop('blk', None); r.pop('hm', None)
     done = set()
     for r in d['r']:
         k = (r['c'], r['a'])
         if k in blk and k not in done and (r.get('k') or 'J') in 'JG':
             r['blk'] = sorted(blk[k], key=lambda g: (g[1], g[0], g[2])); done.add(k)
+            r['hm'] = {ad: [''.join(row) for row in rows] for ad, rows in hmap[k].items() if any(ch != '.' for row in rows for ch in row)}
     for r in d['r']:                                  # rotas só charter
         k = (r['c'], r['a'])
-        if k in blk and k not in done: r['blk'] = sorted(blk[k], key=lambda g: (g[1], g[0], g[2])); done.add(k)
+        if k in blk and k not in done:
+            r['blk'] = sorted(blk[k], key=lambda g: (g[1], g[0], g[2])); done.add(k)
+            r['hm'] = {ad: [''.join(row) for row in rows] for ad, rows in hmap[k].items() if any(ch != '.' for row in rows for ch in row)}
     d['cap'] = CAP
     if sold is not None: d.setdefault('oag', {})['detail'] = 1
     json.dump(d, sys.stdout, ensure_ascii=False, separators=(',', ':'))
