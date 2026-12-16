@@ -63,6 +63,8 @@ Os dados vêm do relatório «Schedule Report By Day» (xlsx), resumidos com `to
 
 Época provisória (OCS): a cada versão nova, junta o registo de alterações com `python3 -I tools/schedule_log.py anterior.json novo.json --nota "resumo" > s27.json` (o registo viaja no próprio JSON e aparece em Schedule → «Alterações»).
 
+Voos à venda (OAG): `python3 -I tools/schedule_oag.py s27.json oag.csv > s27_oag.json` junta a cada rota regular os movs à venda no OAG (marca «À venda» no Schedule). O CSV do OAG tem uma linha por companhia e sentido; fica só no Supabase, dentro do JSON da época.
+
 ## Definições
 
 Em cima: a conta (sincronizar, sair), o teu nome e o **Aspeto** (Claro, Escuro ou Sistema; guardado só neste dispositivo). O resto está em grupos que abres quando precisas: Agenda, Eventos, Temas das reuniões, Salesforce (endereço, Subject, Scope e contas das companhias), Diretório Salesforce, Inteligência artificial e Dados e cópias.

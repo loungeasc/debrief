@@ -651,6 +651,9 @@ details.setgrp .setbody{padding:0 14px 14px;border-top:1px solid var(--line);pad
 .kpills .kpill{margin-left:0}
 .kpill.kC{background:var(--warn-soft);color:var(--warn)}
 .kpill.kG{background:var(--accent-soft);color:var(--accent)}
+.kpill.sY{background:var(--ok-soft);color:var(--ok)}
+.kpill.sP{background:var(--warn-soft);color:var(--warn)}
+.kpill.sN{background:var(--danger-soft);color:var(--danger)}
 .schprov .schkpis.in{margin:10px 0 0}
 .schprov .schkpis.in>div{background:var(--surface)}
 .schprov .schkpis b{display:block;margin:0;color:var(--ink)}
@@ -788,10 +791,11 @@ THEME.apply();
    Debrief — notas de reuniões com companhias aéreas
    Tudo fica no dispositivo (IndexedDB). Nada é enviado para servidores.
    ===================================================================== */
-const APP_VERSION = '1.28.1';
+const APP_VERSION = '1.29.0';
 const DATALOADER = false; // importação com o Data Loader (CSV): desligada por agora, sem acesso API ao Salesforce
 // Novidades de cada versão (a mais recente primeiro). Aparecem num cartão depois de cada atualização e em Definições → Novidades.
 const NOVIDADES = [
+  { v: '1.29.0', data: '16/12/2026', itens: ['Schedule S27: nova marca «À venda» em cada rota regular, com base no OAG. Verde: à venda. Laranja: só parte dos movs pedidos está à venda (com a percentagem). Vermelho: tem pedido de slots mas não está à venda. O cartão da rota mostra os números.'] },
   { v: '1.28.1', data: '16/12/2026', itens: ['Schedule: na página de uma companhia, ao abrir um destino fica o filtro dessa companhia (por exemplo, só a TAP para Gatwick), também no aviso dos slots do S27. «Ver todas as companhias» mostra o destino inteiro.'] },
   { v: '1.28.0', data: '16/12/2026', itens: ['Schedule S27 provisório: na página de uma companhia, destino ou país, o aviso dos slots (confirmado, hora alternativa, sem slot) mostra só os movs dessa companhia, destino ou país. Os filtros Regular / Charter / Desdobramento também contam.'] },
   { v: '1.27.3', data: '16/12/2026', itens: ['Schedule S27 provisório: a divisão pista / terminal / outros passa a ser em % de cada quadrado (por exemplo, dos movs com hora alternativa) e não do total.'] },
@@ -3242,6 +3246,7 @@ function schMerge(rs) {
     f: rs.map((r) => r.f).sort()[0], l: rs.map((r) => r.l).sort().pop(), n: wk.filter(Boolean).length,
     ac: [...new Set(rs.flatMap((r) => r.ac))].slice(0, 3), arr: rs.every((r) => r.arr) ? 1 : undefined };
   if (rs.some((r) => r.sl)) out.sl = schSlSum(rs);
+  out.sale = rs.find((r) => r.sale)?.sale;
   delete out.ch;
   if (reg.length) {
     out.p = undefined; out.dt = undefined;
@@ -3386,6 +3391,17 @@ function schKs(ks, onlyX = false) {
   return x.map((k) => `<span class="kpill k${k}" title="Sem voos regulares">${SCH_K[k] || k}</span>`).join('');
 }
 const schXp = (r) => (r.xp ? [`+${r.xp} ${r.xp === 1 ? 'voo pontual' : 'voos pontuais'} (${r.xdt.slice(0, 4).map(dShort).join(', ')}${r.xdt.length > 4 ? '…' : ''})`, 'Extra'] : null);
+// voos regulares à venda (OAG) contra os movs pedidos no OCS: r.sale = [movs à venda, movs pedidos]
+function schSaleInfo(r) {
+  const v = r?.sale; if (!v || !v[1]) return null;
+  const pct = Math.round((v[0] / v[1]) * 100);
+  return { o: v[0], q: v[1], pct, k: !v[0] ? 'N' : v[0] >= 0.9 * v[1] ? 'Y' : 'P' };
+}
+function schSale(r) {
+  const x = schSaleInfo(r); if (!x) return '';
+  const t = `${x.o.toLocaleString('pt-PT')} movs à venda no OAG, de ${x.q.toLocaleString('pt-PT')} pedidos no OCS`;
+  return `<span class="kpill s${x.k}" title="${t}">${x.k === 'N' ? 'Não está à venda' : x.k === 'Y' ? 'À venda' : `À venda ${x.pct}%`}</span>`;
+}
 function schRouteLines(r, ds) {
   const d = ds.data;
   const allSeason = r.n >= ds.full.length && r.f <= addDaysIso(d.from, 6) && r.l >= addDaysIso(d.to, -6);
@@ -3396,6 +3412,7 @@ function schRouteLines(r, ds) {
     r.h.length && perDay <= 3 ? [r.h.join(' · '), r.arr ? 'Chegadas' : 'Partidas'] : perDay > 3 ? [`até ${perDay} por dia`, 'Partidas'] : null,
     [`${r.ac.join(', ')}${r.cap ? ` · ${r.cap} lugares` : ''}`, 'Avião'],
     r.via ? [`com escala em ${SCH.apInfo(r.via).city} (${r.via})`, 'Escala'] : null,
+    (() => { const x = schSaleInfo(r); return x ? [x.k === 'N' ? `nenhum dos ${x.q.toLocaleString('pt-PT')} movs pedidos` : `${x.o.toLocaleString('pt-PT')} de ${x.q.toLocaleString('pt-PT')} movs pedidos${x.k === 'Y' ? '' : ` (${x.pct}%)`}`, 'À venda'] : null; })(),
     schXp(r),
   ].filter(Boolean);
 }
@@ -3403,7 +3420,7 @@ const schDl = (lines) => `<dl class="schdl">${lines.map(([v, k]) => `<div><dt>${
 function schRouteCard(r, ds) {
   const al = SCH.al(r.c, ds);
   return `<div class="schcard">
-    <div class="schcard-h">${badge(al.iata || r.c)}<div class="grow"><div class="nm">${esc(al.name)}</div><div class="sb">${esc([al.iata, r.c].filter(Boolean).join(' · '))}</div><div class="kpills">${schKs(r.ks)}</div></div>
+    <div class="schcard-h">${badge(al.iata || r.c)}<div class="grow"><div class="nm">${esc(al.name)}</div><div class="sb">${esc([al.iata, r.c].filter(Boolean).join(' · '))}</div><div class="kpills">${schKs(r.ks)}${schSale(r)}</div></div>
       <div class="big"><b>${r.w}</b><span>WF</span></div></div>
     ${schDays(r)}${schDl(schRouteLines(r, ds))}
     <div class="schfoot"><span><b>${r.t}</b> movs na época</span><span>${kNum(r.s)} lugares</span></div>
@@ -3415,7 +3432,7 @@ function schCmpCard(title, sub, logo, a, b, A, B, href) {
   const status = !b && a ? '<span class="pill up">Nova</span>' : b && !a ? '<span class="pill down">Deixou de voar</span>' : '';
   const ref = a || b; const lines = ref ? schRouteLines(ref, a ? A : B).filter(([, k]) => k !== 'Varia') : [];
   return `<div class="schcard cmp">
-    <${href ? `a href="${href}"` : 'div'} class="schcard-h">${logo}<div class="grow"><div class="nm">${esc(title)}</div><div class="sb">${esc(sub)}</div><div class="kpills">${schKs([...new Set([...(a?.ks || []), ...(b?.ks || [])])].sort((x, y) => 'JGC'.indexOf(x) - 'JGC'.indexOf(y)))}</div></div>
+    <${href ? `a href="${href}"` : 'div'} class="schcard-h">${logo}<div class="grow"><div class="nm">${esc(title)}</div><div class="sb">${esc(sub)}</div><div class="kpills">${schKs([...new Set([...(a?.ks || []), ...(b?.ks || [])])].sort((x, y) => 'JGC'.indexOf(x) - 'JGC'.indexOf(y)))}${schSale(a) || schSale(b)}</div></div>
       <div class="big"><b>${wa}</b><span>por semana</span>${schDelta(wa, wb)}</div></${href ? 'a' : 'div'}>
     ${status ? `<div class="schstatus">${status}</div>` : ''}
     <div class="schdrow"><span class="sl">${A.season}</span>${schDays(a, 'sm')}</div>
@@ -3513,7 +3530,7 @@ async function viewSchedule(code, code2) {
   const top = (...v) => topBase(...v);
   const topBase = (title, sub, back, extra = '') => `<div class="top">${back ? `<button class="ibtn" data-back aria-label="Voltar">${ico('back')}</button>` : ''}<h1>${title}<small>${sub}</small></h1></div>${seg()}${clsChips()}${extra}${(() => { const c = SCH.ctx(); return prov(c.A, c.B); })()}`;
   const none = (title, txt) => `<div class="schnone"><div class="art">${ico('plane', 'lg')}</div><h2>${title}</h2><p>${txt}</p></div>`;
-  const src = (ds) => `<p class="faint schsrc">WF = frequências semanais (partidas do Porto), nos destinos, companhias e voos. Movs = chegadas + partidas, nos totais; os lugares somam os dois sentidos. Fonte: ${esc(ds.data.file || 'Schedule Report')}${ds.data.src === 'OCS' ? ' (OCS, pedidos de slots)' : ''}.</p>`;
+  const src = (ds) => `<p class="faint schsrc">WF = frequências semanais (partidas do Porto), nos destinos, companhias e voos. Movs = chegadas + partidas, nos totais; os lugares somam os dois sentidos. Fonte: ${esc(ds.data.file || 'Schedule Report')}${ds.data.src === 'OCS' ? ' (OCS, pedidos de slots)' : ''}.${ds.data.oag ? ` «À venda» = voos regulares à venda no OAG (${esc((ds.data.oag.file || '').replace(/\.csv$/i, ''))}), em movs, contra os movs pedidos no OCS; 90% ou mais conta como à venda.` : ''}</p>`;
   // época provisória (pedidos de slots no OCS): aviso com o estado dos slots (barra + 3 linhas)
   const prov = (...dss) => dss.filter((x) => x?.data?.prov).map((x) => {
     // rotas em causa: as da página (companhia, destino, país) ou todas as da época, já filtradas pelas classes escolhidas
@@ -3852,7 +3869,7 @@ function schIdxOnly(z, c) {
 function schDestRow(a, r, rb, B, c) {
   const p = SCH.apInfo(a); const w = r?.w || 0;
   const right = B ? `<div class="schn"><b class="${w ? '' : 'z'}">${w}</b>${schDelta(w, rb?.w || 0)}<span class="was">${B.season}: ${rb?.w || 0}</span></div>` : `<div class="schn"><b>${w}</b><span>WF</span></div>`;
-  return `<a class="row schrow" href="#/schedule/${a}${c ? '/' + encodeURIComponent(c) : ''}"><span class="iata">${a}</span><div class="main"><div class="t">${esc(p.city)}${p.apt ? ` <span class="apt">${esc(p.apt)}</span>` : ''}${schKs([...new Set([...(r?.ks || []), ...(rb?.ks || [])])], true)}</div>${schDots(r || null)}${B && rb ? `<div class="wasdots"><span class="sl">${B.season}</span>${schDots(rb)}</div>` : ''}</div>${right}</a>`;
+  return `<a class="row schrow" href="#/schedule/${a}${c ? '/' + encodeURIComponent(c) : ''}"><span class="iata">${a}</span><div class="main"><div class="t">${esc(p.city)}${schSale(r) || schSale(rb)}${p.apt ? ` <span class="apt">${esc(p.apt)}</span>` : ''}${schKs([...new Set([...(r?.ks || []), ...(rb?.ks || [])])], true)}</div>${schDots(r || null)}${B && rb ? `<div class="wasdots"><span class="sl">${B.season}</span>${schDots(rb)}</div>` : ''}</div>${right}</a>`;
 }
 // voos pontuais (charters, voos únicos); byDest: lista por destino em vez de por companhia
 function schPontuais(list, ds, byDest = false) {

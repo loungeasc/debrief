@@ -37,7 +37,7 @@ AIRLINES = {
     'ACA': ('Air Canada', 'AC'), 'AVA': ('Avianca', 'AV'), 'BAW': ('British Airways', 'BA'), 'FPO': ('ASL Airlines France', '5O'),
     'JBU': ('JetBlue', 'B6'), 'KLJ': ('Klasjet', ''), 'LAV': ('AlbaStar', 'AP'), 'LBT': ('Nouvelair', 'BJ'),
     'LZB': ('Bulgaria Air', 'FB'), 'MMZ': ('euroAtlantic airways', 'YU'), 'MSC': ('Air Cairo', 'SM'), 'NSZ': ('Norwegian', 'D8'),
-    'OCN': ('Discover Airlines', '4Y'), 'SDR': ('Sundair', 'SR'), 'TUI': ('TUIfly', 'X3'),
+    'OCN': ('Discover Airlines', '4Y'), 'CSW': ('Chair Airlines', 'CS'), 'SDR': ('Sundair', 'SR'), 'TUI': ('TUIfly', 'X3'),
     'AAL': ('American Airlines', 'AA'), 'CFG': ('Condor', 'DE'), 'FHY': ('Freebird Airlines', 'FH'), 'FIN': ('Finnair', 'AY'),
     'ICE': ('Icelandair', 'FI'), 'LMU': ('AlMasria Universal Airlines', 'UJ'),
 }
