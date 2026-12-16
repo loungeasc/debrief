@@ -642,6 +642,8 @@ details.setgrp .setbody{padding:0 14px 14px;border-top:1px solid var(--line);pad
 .schcls .chip small{font-weight:600;opacity:.65;font-variant-numeric:tabular-nums}
 .schcls .chip .i{width:14px;height:14px}
 .schclsnote{font-size:12.5px;color:var(--ink-2);margin:-4px 2px 10px}
+.schalnote{margin:0 2px 12px;font-size:13.5px}
+.schalnote b{color:var(--ink)}
 .linkbtn{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
 .kpills{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
 .kpills:empty{display:none}
@@ -786,10 +788,11 @@ THEME.apply();
    Debrief — notas de reuniões com companhias aéreas
    Tudo fica no dispositivo (IndexedDB). Nada é enviado para servidores.
    ===================================================================== */
-const APP_VERSION = '1.28.0';
+const APP_VERSION = '1.28.1';
 const DATALOADER = false; // importação com o Data Loader (CSV): desligada por agora, sem acesso API ao Salesforce
 // Novidades de cada versão (a mais recente primeiro). Aparecem num cartão depois de cada atualização e em Definições → Novidades.
 const NOVIDADES = [
+  { v: '1.28.1', data: '16/12/2026', itens: ['Schedule: na página de uma companhia, ao abrir um destino fica o filtro dessa companhia (por exemplo, só a TAP para Gatwick), também no aviso dos slots do S27. «Ver todas as companhias» mostra o destino inteiro.'] },
   { v: '1.28.0', data: '16/12/2026', itens: ['Schedule S27 provisório: na página de uma companhia, destino ou país, o aviso dos slots (confirmado, hora alternativa, sem slot) mostra só os movs dessa companhia, destino ou país. Os filtros Regular / Charter / Desdobramento também contam.'] },
   { v: '1.27.3', data: '16/12/2026', itens: ['Schedule S27 provisório: a divisão pista / terminal / outros passa a ser em % de cada quadrado (por exemplo, dos movs com hora alternativa) e não do total.'] },
   { v: '1.27.2', data: '16/12/2026', itens: ['Schedule S27 provisório: aviso do estado dos slots mais fácil de ler: três quadrados (confirmado, hora alternativa, sem slot) com a divisão pista / terminal / outros, e a versão do OCS com data, hora e fuso (UTC ou local).'] },
@@ -3507,7 +3510,8 @@ async function viewSchedule(code, code2) {
   };
   // SCOPE: na página de uma companhia, destino ou país, o aviso do S27 provisório mostra os slots só dessas rotas
   let SCOPE = null;
-  const top = (title, sub, back) => `<div class="top">${back ? `<button class="ibtn" data-back aria-label="Voltar">${ico('back')}</button>` : ''}<h1>${title}<small>${sub}</small></h1></div>${seg()}${clsChips()}${(() => { const c = SCH.ctx(); return prov(c.A, c.B); })()}`;
+  const top = (...v) => topBase(...v);
+  const topBase = (title, sub, back, extra = '') => `<div class="top">${back ? `<button class="ibtn" data-back aria-label="Voltar">${ico('back')}</button>` : ''}<h1>${title}<small>${sub}</small></h1></div>${seg()}${clsChips()}${extra}${(() => { const c = SCH.ctx(); return prov(c.A, c.B); })()}`;
   const none = (title, txt) => `<div class="schnone"><div class="art">${ico('plane', 'lg')}</div><h2>${title}</h2><p>${txt}</p></div>`;
   const src = (ds) => `<p class="faint schsrc">WF = frequências semanais (partidas do Porto), nos destinos, companhias e voos. Movs = chegadas + partidas, nos totais; os lugares somam os dois sentidos. Fonte: ${esc(ds.data.file || 'Schedule Report')}${ds.data.src === 'OCS' ? ' (OCS, pedidos de slots)' : ''}.</p>`;
   // época provisória (pedidos de slots no OCS): aviso com o estado dos slots (barra + 3 linhas)
@@ -3547,7 +3551,7 @@ async function viewSchedule(code, code2) {
     if (code === 'c' && code2) return paintAirline(code2.toUpperCase());
     if (code === 'p' && code2) { let k = code2; try { k = decodeURIComponent(code2); } catch (er) {} return paintCountry(k); }
     if (code === 'log') return paintLog();
-    if (code) return paintAirport(code.toUpperCase());
+    if (code) return paintAirport(code.toUpperCase(), code2 ? code2.toUpperCase() : '');
     return paintList();
   };
 
@@ -3617,12 +3621,17 @@ async function viewSchedule(code, code2) {
     if (desk && !S.sch.q) inp.focus();
   };
 
-  const paintAirport = (a) => {
+  const paintAirport = (a, fc0 = '') => {
     const { cmp, A, B } = SCH.ctx();
-    const x = A.idx.find((y) => y.a === a); const y = B?.idx.find((z) => z.a === a); const p = SCH.apInfo(a);
-    SCOPE = { label: p.city || a, fn: (ds) => { const z = ds.idx.find((o) => o.a === a); return z ? [...z.reg, ...z.pon] : []; } };
+    let x = A.idx.find((y) => y.a === a); let y = B?.idx.find((z) => z.a === a); const p = SCH.apInfo(a);
+    // vindo da página de uma companhia (#/schedule/LGW/TAP): só os voos dessa companhia para este destino
+    let fc = ''; if (fc0) { fc = fc0; const all = SCH.seasons(); if (!all.some((ds) => ds.data.al[fc])) for (const ds of all) { const hit = Object.entries(ds.data.al).find(([, v]) => v[1] === fc0); if (hit) { fc = hit[0]; break; } } }
+    const fal = fc ? SCH.al(fc, A) : null;
+    if (fc) { x = schIdxOnly(x, fc); y = schIdxOnly(y, fc); }
+    SCOPE = { label: fc ? `${fal.name} · ${p.city || a}` : p.city || a, fn: (ds) => { let z = ds.idx.find((o) => o.a === a); if (fc) z = schIdxOnly(z, fc); return z ? [...z.reg, ...z.pon] : []; } };
     const sub = esc([a, p.apt, p.country].filter(Boolean).join(' · '));
-    if (!x && !y) { view.innerHTML = `<div class="page schpage">${top(esc(p.city || a), sub, true)}${none(`Sem voos para ${esc(a)}`, `Nenhuma companhia voa do Porto para este aeroporto no ${esc(cmp ? A.season + ' nem no ' + B.season : A.season)}.`)}</div>`; return; }
+    const top = (t, sb, bk) => topBase(t, sb, bk, fc ? `<p class="schclsnote schalnote">A mostrar só: <b>${esc(fal.name)}</b>. <a class="linkbtn" href="#/schedule/${a}">Ver todas as companhias</a></p>` : '');
+    if (!x && !y) { view.innerHTML = `<div class="page schpage">${top(esc(p.city || a), sub, true)}${none(fc ? `${esc(fal.name)} não voa para ${esc(p.city || a)}` : `Sem voos para ${esc(a)}`, fc ? `Sem voos da ${esc(fal.name)} para este aeroporto no ${esc(cmp ? A.season + ' nem no ' + B.season : A.season)}.` : `Nenhuma companhia voa do Porto para este aeroporto no ${esc(cmp ? A.season + ' nem no ' + B.season : A.season)}.`)}</div>`; return; }
     if (!cmp) {
       const answer = x.reg.length ? `<b>${x.w}</b> WF <span class="wfl">frequências semanais</span>` : 'Só voos pontuais';
       view.innerHTML = `<div class="page schpage">${top(esc(x.city), sub, true)}
@@ -3734,7 +3743,7 @@ async function viewSchedule(code, code2) {
       view.innerHTML = `<div class="page schpage">${top(esc(al.name), sub, true)}
         <div class="schhero">${head()}<div class="ans">${n ? `<b>${x.w}</b> WF <span class="wfl">frequências semanais</span>` : 'Só voos pontuais'}</div>
           <div class="schkpis in"><div><b>${n || x.pon.length}</b><span>${(n || x.pon.length) === 1 ? 'destino' : 'destinos'}</span></div><div><b>${x.t.toLocaleString('pt-PT')}</b><span>movs na época</span></div><div><b>${kNum(x.seats)}</b><span>lugares</span></div></div></div>
-        ${n ? `<div class="group-h schleg">Destinos <span><i class="dot on"></i>todas as semanas <i class="dot some"></i>algumas</span></div><div class="list">${x.reg.map((r) => schDestRow(r.a, r)).join('')}</div>` : ''}
+        ${n ? `<div class="group-h schleg">Destinos <span><i class="dot on"></i>todas as semanas <i class="dot some"></i>algumas</span></div><div class="list">${x.reg.map((r) => schDestRow(r.a, r, null, null, c)).join('')}</div>` : ''}
         ${schPontuais(x.pon, A, true)}${src(A)}</div>`;
       return;
     }
@@ -3749,7 +3758,7 @@ async function viewSchedule(code, code2) {
     view.innerHTML = `<div class="page schpage">${top(esc(al.name), sub, true)}
       <div class="schhero">${head()}<div class="ans"><b>${wa}</b> WF <span class="wfl">frequências semanais</span> ${schDelta(wa, wb)}</div><div class="was">${B.season}: ${wb} WF</div>
         <div class="schkpis in cmp"><button data-schk="dest"><span class="more">${ico('chev', 'sm')}</span><b>${x?.reg.length || 0}</b><span>destinos (${y?.reg.length || 0} no ${B.season})</span></button><button data-schk="t"><span class="more">${ico('chev', 'sm')}</span><b>${(x?.t || 0).toLocaleString('pt-PT')}</b>${schDelta(x?.t || 0, y?.t || 0, { pct: true })}<span>movs na época</span></button><button data-schk="s"><span class="more">${ico('chev', 'sm')}</span><b>${kNum(x?.seats || 0)}</b>${schDelta(x?.seats || 0, y?.seats || 0, { pct: true })}<span>lugares</span></button></div></div>
-      ${ds.length ? `<div class="group-h schleg">Destinos <span><i class="dot on"></i>todas as semanas <i class="dot some"></i>algumas</span></div><div class="list">${ds.map((z) => schDestRow(z.a, z.ra, z.rb, B)).join('')}</div>` : ''}
+      ${ds.length ? `<div class="group-h schleg">Destinos <span><i class="dot on"></i>todas as semanas <i class="dot some"></i>algumas</span></div><div class="list">${ds.map((z) => schDestRow(z.a, z.ra, z.rb, B, c)).join('')}</div>` : ''}
       ${schPontuais([...(x?.pon || []).map((r) => ({ ...r, _s: A.season })), ...(y?.pon || []).map((r) => ({ ...r, _s: B.season }))], A, true)}${src(A)}</div>`;
   };
 
@@ -3831,10 +3840,19 @@ function schDiffSheet(cfg) {
 function schDots(r) {
   return `<span class="schdots" role="img" aria-label="${r ? esc(DOW.map(([, n], i) => `${n}: ${r.d[i][0] >= 0.5 ? (r.d[i][1] > 1 ? r.d[i][1] + ' partidas' : '1 partida') : r.d[i][0] > 0 ? 'algumas semanas' : 'não'}`).join(', ')) : 'não voa'}">${DOW.map(([l], i) => { const sh = r ? r.d[i][0] : 0; const n = r ? r.d[i][1] : 0; return `<i class="${sh >= 0.5 ? 'on' : sh > 0 ? 'some' : ''}">${l}${sh > 0 && n > 1 ? `<sup>${n}</sup>` : ''}</i>`; }).join('')}</span>`;
 }
-function schDestRow(a, r, rb, B) {
+// destino (entrada de idx) só com as rotas de uma companhia, com os totais recalculados
+function schIdxOnly(z, c) {
+  if (!z) return undefined;
+  const reg = z.reg.filter((r) => r.c === c), pon = z.pon.filter((r) => r.c === c); const rs = [...reg, ...pon];
+  if (!rs.length) return undefined;
+  const wk = z.wk.map((_, i) => rs.reduce((s, r) => s + (r.wk[i] || 0), 0));
+  return { ...z, reg, pon, wk, w: reg.reduce((s, r) => s + r.w, 0), m: reg.reduce((s, r) => s + (r.m ?? r.w), 0), tq: rs.reduce((s, r) => s + (r.tq ?? r.t), 0), t: rs.reduce((s, r) => s + r.t, 0), seats: rs.reduce((s, r) => s + r.s, 0) };
+}
+// c: companhia de onde se vem (na página da companhia, o destino abre já filtrado por ela)
+function schDestRow(a, r, rb, B, c) {
   const p = SCH.apInfo(a); const w = r?.w || 0;
   const right = B ? `<div class="schn"><b class="${w ? '' : 'z'}">${w}</b>${schDelta(w, rb?.w || 0)}<span class="was">${B.season}: ${rb?.w || 0}</span></div>` : `<div class="schn"><b>${w}</b><span>WF</span></div>`;
-  return `<a class="row schrow" href="#/schedule/${a}"><span class="iata">${a}</span><div class="main"><div class="t">${esc(p.city)}${p.apt ? ` <span class="apt">${esc(p.apt)}</span>` : ''}${schKs([...new Set([...(r?.ks || []), ...(rb?.ks || [])])], true)}</div>${schDots(r || null)}${B && rb ? `<div class="wasdots"><span class="sl">${B.season}</span>${schDots(rb)}</div>` : ''}</div>${right}</a>`;
+  return `<a class="row schrow" href="#/schedule/${a}${c ? '/' + encodeURIComponent(c) : ''}"><span class="iata">${a}</span><div class="main"><div class="t">${esc(p.city)}${p.apt ? ` <span class="apt">${esc(p.apt)}</span>` : ''}${schKs([...new Set([...(r?.ks || []), ...(rb?.ks || [])])], true)}</div>${schDots(r || null)}${B && rb ? `<div class="wasdots"><span class="sl">${B.season}</span>${schDots(rb)}</div>` : ''}</div>${right}</a>`;
 }
 // voos pontuais (charters, voos únicos); byDest: lista por destino em vez de por companhia
 function schPontuais(list, ds, byDest = false) {
@@ -3843,7 +3861,7 @@ function schPontuais(list, ds, byDest = false) {
     const al = SCH.al(r.c, ds); const p = SCH.apInfo(r.a);
     const left = byDest ? `<span class="iata sm">${r.a}</span>` : badge(al.iata || r.c, true);
     const t = byDest ? p.city : al.name;
-    return `<a class="row" href="${byDest ? '#/schedule/' + r.a : '#/schedule/c/' + r.c}">${left}<div class="main"><div class="t">${esc(t)}${schKs(r.ks, true)}</div><div class="s">${esc([r._s, r.dt.map(dShort).join(', ')].filter(Boolean).join(' · '))}</div></div><div class="schn"><b>${r.tq ?? r.t}</b><span>${(r.tq ?? r.t) === 1 ? 'voo' : 'voos'}</span></div></a>`;
+    return `<a class="row" href="${byDest ? '#/schedule/' + r.a + '/' + encodeURIComponent(r.c) : '#/schedule/c/' + r.c}">${left}<div class="main"><div class="t">${esc(t)}${schKs(r.ks, true)}</div><div class="s">${esc([r._s, r.dt.map(dShort).join(', ')].filter(Boolean).join(' · '))}</div></div><div class="schn"><b>${r.tq ?? r.t}</b><span>${(r.tq ?? r.t) === 1 ? 'voo' : 'voos'}</span></div></a>`;
   }).join('')}</div>`;
 }
 
