@@ -657,6 +657,17 @@ details.setgrp .setbody{padding:0 14px 14px;border-top:1px solid var(--line);pad
 .schhm-l{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--ink-2)}
 .schhm-l span{display:inline-flex;align-items:center;gap:5px}.schhm-l .c{width:10px;height:10px;border-radius:2px;display:inline-block}
 .schblkd>.schlog{margin-top:8px}
+.schrule{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin:14px 2px 6px;font-size:14px}
+.schrule b{color:var(--ink)}.schrule span{font-size:13px;color:var(--ink-2)}.schrule span b{color:var(--danger)}
+.schalt-r{display:grid;grid-template-columns:44px 1fr;align-items:end;gap:6px;margin-top:6px}
+.schalt-r>span{font-size:10.5px;color:var(--ink-3);font-weight:600;padding-bottom:1px}
+.schalt{display:flex;align-items:flex-end;gap:1px;height:34px;background:var(--surface-2);border-radius:4px;overflow:hidden}
+.schalt i{flex:1;min-width:0;background:var(--danger);opacity:.85}
+.schalt i.z{background:var(--ok);opacity:1}
+.schalt i.rq{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.schalt-x{position:relative;display:flex;justify-content:space-between;margin:3px 0 0 50px;font-size:10.5px;color:var(--ink-3);height:14px}
+.schalt-x .rq{position:absolute;transform:translateX(-50%);color:var(--ink);font-weight:600;white-space:nowrap}
+.schalt-p{font-size:13px;line-height:1.5;color:var(--ink-2);margin:8px 0 16px}.schalt-p b{color:var(--ink)}
 .schblkwhy{font-size:13px;line-height:1.5;color:var(--ink);margin:6px 0 2px}
 .linkbtn{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-weight:600;cursor:pointer}
 .kpills{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
@@ -805,10 +816,11 @@ THEME.apply();
    Debrief — notas de reuniões com companhias aéreas
    Tudo fica no dispositivo (IndexedDB). Nada é enviado para servidores.
    ===================================================================== */
-const APP_VERSION = '1.34.2';
+const APP_VERSION = '1.35.0';
 const DATALOADER = false; // importação com o Data Loader (CSV): desligada por agora, sem acesso API ao Salesforce
 // Novidades de cada versão (a mais recente primeiro). Aparecem num cartão depois de cada atualização e em Definições → Novidades.
 const NOVIDADES = [
+  { v: '1.35.0', data: '17/12/2026', itens: ['Schedule S27, «Slots por data»: ao tocar num quadrado, os voos aparecem agrupados por limite atingido, com a janela e a contagem (por exemplo «4 chegadas em 15 min · cheio: 4 de 4 entre as 07:50 e as 08:04»).', 'Novo bloco «E a outra hora?»: como a coordenação tenta dar a mesma hora a todos os dias, mostra, de 5 em 5 minutos, em quantas datas a série inteira não cabia, e a hora mais próxima em que cabiam todas — hoje e só com os voos do OAG.'] },
   { v: '1.34.2', data: '16/12/2026', itens: ['Schedule S27, «Slots por data»: na lista dos voos que ocupam a faixa, a hora à direita passa a dizer «slot», e a marca «OAG a outra hora» mostra a hora a que o voo está à venda (por exemplo «À venda às 13:45»).'] },
   { v: '1.34.1', data: '16/12/2026', itens: ['Schedule S27, «Slots por data»: tocar num quadrado verde mostra, para cada voo desse dia, a hora pedida, a hora atribuída, a diferença e o código do OCS.'] },
   { v: '1.34.0', data: '16/12/2026', itens: ['Schedule S27: o mapa «Slots por data» aparece agora em todos os destinos, mesmo quando todos os voos têm slot. O verde separa-se em dois: cheio para slot confirmado, só contorno para hora alternativa.'] },
@@ -3456,12 +3468,27 @@ function schBlk(routes, ds) {
           <span></span>${months.map((m) => `<span class="schhm-m">${m ? `<i>${m}</i>` : ''}</span>`).join('')}
           ${rows.map((row, wd) => `<span class="schhm-d">${DOW[wd][0]}</span>${[...row].map((ch, w) => (ch === '.' ? '<i class="c"></i>' : `<button class="c c${ch}" data-hm="${ri}|${ad}|${wd}|${w}" aria-label="${DOW[wd][1]}, ${day(w, wd)}: ${TT[ch]}" title="${DOW[wd][1]}, ${day(w, wd)}: ${TT[ch]}"></button>`)).join('')}`).join('')}</div>`; };
     const legend = `<div class="schhm-l"><span><i class="c cs"></i>slot confirmado</span><span><i class="c ca"></i>hora alternativa</span><span><i class="c c0"></i>sem slot, mas cabe</span><span><i class="c c1"></i>cabia só com o OAG</span><span><i class="c c2"></i>sem espaço</span></div>`;
+    // a série inteira à mesma hora: em quantas datas não cabia, de 5 em 5 minutos à volta da hora pedida
+    const f2 = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; const mn = (t) => +t.slice(0, 2) * 60 + +t.slice(2);
+    const dif = (m) => { const a = Math.abs(m); return `${a >= 60 ? `${Math.floor(a / 60)} h${a % 60 ? ' ' + String(a % 60).padStart(2, '0') : ''}` : `${a} min`} mais ${m > 0 ? 'tarde' : 'cedo'}`; };
+    const altOne = (a) => { const [ad, req, n, st, now, oag] = a; const t0 = mn(st); const ri2 = Math.round((Math.floor(mn(req) / 5) * 5 - t0) / 5);
+      if (!now[ri2] && !oag[ri2]) return '';
+      const near = (arr) => { let b = -1; arr.forEach((v, i) => { if (!v && (b < 0 || Math.abs(i - ri2) < Math.abs(b - ri2))) b = i; }); return b; };
+      const best = (arr) => arr.reduce((b, v, i) => (v < arr[b] || (v === arr[b] && Math.abs(i - ri2) < Math.abs(b - ri2)) ? i : b), 0);
+      const say = (arr, lbl) => { const z = near(arr); if (z === ri2) return `${lbl}: cabe à hora pedida.`; if (z >= 0) return `${lbl}: a hora mais próxima em que cabem todas as datas é <b>${f2(t0 + 5 * z)}</b> (${dif(5 * (z - ri2))}).`; const b = best(arr); return `${lbl}: nenhuma hora entre as ${f2(t0)} e as ${f2(t0 + 5 * (arr.length - 1))} cabe em todas as datas; a melhor é <b>${f2(t0 + 5 * b)}</b> (${dif(5 * (b - ri2))}), onde faltam ${arr[b]} de ${n}.`; };
+      const strip = (arr, lbl) => `<div class="schalt-r"><span>${lbl}</span><div class="schalt">${arr.map((v, i) => `<i class="${v ? '' : 'z'}${i === ri2 ? ' rq' : ''}" style="height:${v ? Math.max(8, Math.round((v / n) * 100)) : 100}%" title="${f2(t0 + 5 * i)}: ${v ? `não cabe em ${v} de ${n} datas` : 'cabe em todas as datas'}"></i>`).join('')}</div></div>`;
+      return `<div class="schhm-h"><b>${ad === 'A' ? 'Chegada' : 'Partida'} das ${hm(req)}</b> <span class="faint">${n} datas sem slot · hoje não cabe em ${now[ri2]}</span></div>
+        ${strip(now, 'Hoje')}${strip(oag, 'Só OAG')}
+        <div class="schalt-x"><span>${f2(t0)}</span><span style="left:${((ri2 + 0.5) / now.length) * 100}%" class="rq">▲ ${hm(req)}</span><span>${f2(t0 + 5 * (now.length - 1))}</span></div>
+        <p class="schalt-p">${say(now, 'Hoje')}<br>${say(oag, 'Só com os voos do OAG')}</p>`; };
+    const altH = (r.alt || []).map(altOne).filter(Boolean).join('');
+    const alts = altH ? `<div class="group-h">E a outra hora? · a mesma hora em todos os dias</div><div class="schhero schhmbox">${altH}<div class="schhm-l"><span><i class="c cs"></i>cabe em todas as datas</span><span><i class="c c2"></i>não cabe (altura = n.º de datas)</span></div></div>` : '';
     const maps = r.hm ? `<div class="schhero schhmbox">${hmap('A')}${hmap('D')}${legend}</div><div id="schhmd${ri}" class="schhmd"><p class="faint schtip">${T ? 'Toca num quadrado para ver a hora pedida e a obtida, ou os voos que ocupam essa faixa nesse dia.' : 'Toca num quadrado para ver a hora pedida e a hora obtida.'}</p></div>` : '';
     const sum = T ? `<b>${n0(T)}</b> movs sem slot. Pelos limites declarados da pista e do terminal, a hora pedida não cabe em <b>${n0(F)}</b>. ${verdict}`
       : `Todos os dias pedidos têm slot${cnt('a') ? `: ${n0(cnt('s'))} com slot confirmado e <b>${n0(cnt('a'))}</b> com hora alternativa` : ' confirmado'}.`;
     return `<div class="group-h">Slots por data · ${esc(al.name)}</div>
-      <p class="schsum">${sum}</p>${maps}
-      ${T ? '' : '<!--'}<p class="faint schsrc" style="margin-top:8px">Estimativa com os limites declarados (${Object.keys(C).map(rl).join('; ')}), em janelas deslizantes de 5 minutos; a placa não entra na conta. Horas em ${tz}. ${ds.data.oag?.detail ? '«Só OAG»: um voo com slot só conta nas datas em que tem um voo à venda no OAG (mesma companhia, rota e sentido, hora pedida mais próxima, até 2 horas); charters e carga contam sempre. A hora à direita é a do slot (OCS). «À venda às…»: a companhia vende o voo nesse dia a essa hora, a mais de 2 horas da hora do slot; nessa faixa não conta.' : '«Só OAG»: cada voo com slot conta pela parte da sua rota que está no OAG (charters e carga contam sempre).'}</p>${T ? '' : '-->'}`;
+      <p class="schsum">${sum}</p>${maps}${alts}
+      ${T ? '' : '<!--'}<p class="faint schsrc" style="margin-top:8px">Estimativa com os limites declarados (${Object.keys(C).map(rl).join('; ')}), em janelas deslizantes de 5 minutos; a placa não entra na conta. Horas em ${tz}. «E a outra hora?» testa a série inteira (todos os dias sem slot) à mesma hora, 3 horas para cada lado; chegada e partida são vistas em separado, e o período noturno (00h–06h locais) conta como sem espaço. ${ds.data.oag?.detail ? '«Só OAG»: um voo com slot só conta nas datas em que tem um voo à venda no OAG (mesma companhia, rota e sentido, hora pedida mais próxima, até 2 horas); charters e carga contam sempre. A hora à direita é a do slot (OCS). «À venda às…»: a companhia vende o voo nesse dia a essa hora, a mais de 2 horas da hora do slot; nessa faixa não conta.' : '«Só OAG»: cada voo com slot conta pela parte da sua rota que está no OAG (charters e carga contam sempre).'}</p>${T ? '' : '-->'}`;
   }).join('');
 }
 // detalhe de um quadrado do mapa: os voos com slot que enchem a faixa pedida nessa data
@@ -3482,17 +3509,25 @@ function schHmDetail(ri, ad, wd, w) {
   if ((ch === 's' || ch === 'a') && !gs.length) return `<div class="group-h">${when} · ${dir}</div>${hsH || `<p class="schsum">A ${dir} tem slot ${ch === 'a' ? 'a uma hora alternativa' : 'confirmado'} nesta data.</p>`}`;
   if (!gs.length) return `<div class="group-h">${when}</div><p class="schsum">Sem pedido nesta data.</p>`;
   return (hsH ? `<div class="group-h">${when} · ${dir} · com slot</div>${hsH}` : '') + gs.map((g) => {
-    const rules = Object.entries(g[8] || {}).filter(([, m]) => bit(m)).map(([k]) => (RL[k] ? RL[k](C[k]) : k));
+    const rk = Object.entries(g[8] || {}).filter(([, m]) => bit(m)).map(([k]) => k);
     const by = g[6].filter((b) => bit(b[8]));
     if (!by.length) return `<div class="group-h">${when} · ${dir} ${hm(g[2])}</div><p class="schsum">Sem slot, mas a hora pedida cabe nos limites declarados nesta data: a falta de slot terá outra razão.</p>`;
     const sold = (b) => (!b[6] ? null : bit(b[9]));
     const ord = (b) => (sold(b) === false ? (bit(b[10]) ? 1 : 0) : sold(b) === null ? 2 : 3);
-    const rows = by.slice().sort((p, q) => ord(p) - ord(q) || p[4].localeCompare(q[4])).map((b) => { const bl = SCH.al(b[3], ds); const ap = SCH.apInfo(b[2]); const sd = sold(b);
-      return `<a class="row schrow" href="#/schedule/${esc(b[2])}/${encodeURIComponent(b[3])}">${badge(bl.iata || b[3], true)}<div class="main"><div class="t">${esc(b[0])} · ${esc(ap.city || b[2])}</div><div class="s">${esc(bl.name)}</div><div class="kpills">${sd === false ? (bit(b[10]) ? `<span class="kpill sP" title="Há um voo desta companhia para este destino à venda neste dia, mas a mais de 2 horas da hora do slot">${b[11] ? `À venda às ${hm(b[11])}` : 'À venda a outra hora'}</span>` : '<span class="kpill sN">Não está no OAG</span>') : sd ? '<span class="kpill sY">OAG</span>' : '<span class="kpill">Charter, carga ou outro</span>'}</div></div><div class="schn"><b>${hm(b[4])}</b><span>slot · ${b[1] === 'A' ? 'chega' : 'parte'}</span></div></a>`; }).join('');
-    const nN = by.filter((b) => sold(b) === false).length;
+    const mn = (t) => +t.slice(0, 2) * 60 + +t.slice(2); const f2 = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const row = (b) => { const bl = SCH.al(b[3], ds); const ap = SCH.apInfo(b[2]); const sd = sold(b);
+      return `<a class="row schrow" href="#/schedule/${esc(b[2])}/${encodeURIComponent(b[3])}">${badge(bl.iata || b[3], true)}<div class="main"><div class="t">${esc(b[0])} · ${esc(ap.city || b[2])}</div><div class="s">${esc(bl.name)}</div><div class="kpills">${sd === false ? (bit(b[10]) ? `<span class="kpill sP" title="Há um voo desta companhia para este destino à venda neste dia, mas a mais de 2 horas da hora do slot">${b[11] ? `À venda às ${hm(b[11])}` : 'À venda a outra hora'}</span>` : '<span class="kpill sN">Não está no OAG</span>') : sd ? '<span class="kpill sY">OAG</span>' : '<span class="kpill">Charter, carga ou outro</span>'}</div></div><div class="schn"><b>${hm(b[4])}</b><span>slot · ${b[1] === 'A' ? 'chega' : 'parte'}</span></div></a>`; };
+    // um bloco por limite atingido: a janela mais cheia que contém a hora pedida, a contagem e os voos dessa janela
+    const SPAN = { M60: [60, 'AD'], A60: [60, 'A'], M15: [15, 'AD'], A15: [15, 'A'], M5: [5, 'AD'], PA: [60, 'A'], PD: [60, 'D'] };
+    const t = Math.floor(mn(g[2]) / 5) * 5;
+    const blocks = rk.sort((a, b) => SPAN[a][0] - SPAN[b][0]).map((k) => { const [span, dirs] = SPAN[k]; let best = null;
+      for (let s0 = t - span + 5; s0 <= t; s0 += 5) { const inw = by.filter((b) => dirs.includes(b[1]) && mn(b[4]) >= s0 && mn(b[4]) < s0 + span); if (!best || inw.length > best.inw.length) best = { s0, inw }; }
+      const cnt = k === 'PA' || k === 'PD' ? `${best.inw.length} voos` : `<b>${best.inw.length} de ${C[k]}</b>`;
+      const nN = best.inw.filter((b) => sold(b) === false).length;
+      return `<div class="schrule"><b>${RL[k] ? RL[k](C[k]) : k}</b><span>${k === 'PA' || k === 'PD' ? '' : 'cheio: '}${cnt} entre as ${f2(best.s0)} e as ${f2(best.s0 + span - 1)}${nN ? ` · ${nN} sem venda a essa hora` : ''}</span></div>
+        <div class="list">${best.inw.slice().sort((p, q) => ord(p) - ord(q) || p[4].localeCompare(q[4])).map(row).join('')}</div>`; }).join('');
     return `<div class="group-h">${when} · ${dir} ${hm(g[2])}</div>
-      <p class="schsum">${ch === '1' ? 'Sem espaço; <b>cabia só com os voos que estão no OAG</b>.' : 'Sem espaço, mesmo só com os voos que estão no OAG.'} Limites atingidos: ${rules.join(' · ')}.</p>
-      <p class="faint schtip">${by.length} voos com slot nas janelas cheias${nN ? `, ${nN} sem voo à venda a essa hora nesta data (primeiro)` : ', todos à venda ou não regulares'}:</p><div class="list">${rows}</div>`;
+      <p class="schsum">${ch === '1' ? 'Sem espaço; <b>cabia só com os voos que estão no OAG</b>.' : 'Sem espaço, mesmo só com os voos que estão no OAG.'} ${rk.length === 1 ? 'Um limite atingido' : `${rk.length} limites atingidos`}; basta um para o pedido não caber.</p>${blocks}`;
   }).join('');
 }
 function schRouteLines(r, ds) {

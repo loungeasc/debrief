@@ -19,7 +19,8 @@ Todas as rotas ficam com o mapa  hm  (ver abaixo). Cada rota com movs sem slot f
      semanas em que pesa, semanas em que pesa e está à venda, (semanas em que está à venda mas a outra hora, 'HHMM' a que está à venda)], ...], 0,
    {regra: semanas em que essa regra não deixa caber}, semanas com pedido]      regras: M60 A60 M15 A15 M5 PA PD
 «Semanas» é um número: o bit w (1, 2, 4, 8…) está ligado se for a semana w da época (cada grupo é um só dia da semana).
-com  hs = [[voo, A/D, dia, 'HHMM' pedida, 'HHMM' atribuída, código ('' = OK), semanas], ...]  (os slots atribuídos) e com  hm = {'A': [7 linhas], 'D': [7 linhas]}  — um mapa por sentido, uma linha por dia da semana (seg…dom) e um carácter por semana da época:
+com  hs = [[voo, A/D, dia, 'HHMM' pedida, 'HHMM' atribuída, código ('' = OK), semanas], ...]  (os slots atribuídos) com  alt = [[A/D, 'HHMM' pedida, nº de datas, 'HHMM' da 1.ª hora testada, [datas sem espaço a cada hora, de 5 em 5 min], [idem só com o OAG]], ...]
+(a série inteira à mesma hora, 3 horas para cada lado) e com  hm = {'A': [7 linhas], 'D': [7 linhas]}  — um mapa por sentido, uma linha por dia da semana (seg…dom) e um carácter por semana da época:
   '.' sem voo · 's' slot confirmado · 'a' slot a uma hora alternativa · '0' sem slot mas cabe nos limites · '1' sem espaço, mas cabia só com o que está no OAG · '2' sem espaço
 «Só com o que está no OAG»: com o OAG detalhado, um mov com slot conta se tiver voo à venda nesse dia; sem ele,
 conta pela fração da sua rota que está no OAG (estimativa). Charters, carga e posicionamentos contam sempre.
@@ -82,6 +83,59 @@ def oag_sold(ocs, oagf, d0, d1):
                 if out is sold: sold.add((rs[a][1], rs[a][2]))
                 else: other[(rs[a][1], rs[a][2])] = '%02d%02d' % divmod(os_[b] % 1440, 60)   # hora à venda (no fuso do OCS)
     return sold, other
+
+
+ALT_SPAN = 180      # minutos para cada lado da hora pedida
+
+
+def series_alt(want, held, night_off=60):
+    """A coordenação tenta dar a mesma hora a todos os dias da operação. Para cada série sem slot
+    (rota, sentido, hora pedida; todos os dias e datas juntos) conta, de 5 em 5 minutos à volta da hora pedida,
+    em quantas datas essa hora não cabia — hoje e só com o que está no OAG.
+    Devolve {(cia, aeroporto): [[A/D, 'HHMM' pedida, nº de datas, 'HHMM' da primeira hora testada, [datas sem espaço...], [idem só OAG...]]]}"""
+    import numpy as np
+    NB = 288
+    dates = sorted(held); di = {x: i for i, x in enumerate(dates)}
+    # por data e intervalo de 5 min: nº de movs, de chegadas, lugares a chegar e a partir (0: tudo; 1: pesado pelo OAG)
+    base = np.zeros((2, 4, len(dates), NB))
+    for x, hs in held.items():
+        i = di[x]
+        for h in hs:
+            b = min(NB - 1, h[0] // 5)
+            for sc, w in ((0, 1.0), (1, h[5])):
+                base[sc, 0, i, b] += w
+                if h[2] == 'A': base[sc, 1, i, b] += w; base[sc, 2, i, b] += w * h[8]
+                else: base[sc, 3, i, b] += w * h[8]
+    SRC = {'M60': 0, 'A60': 1, 'M15': 0, 'A15': 1, 'M5': 0, 'PA': 2, 'PD': 3}
+    worst = {}                                    # (cenário, regra) -> por data e hora t: a janela mais cheia que contém t
+    for sc in (0, 1):
+        for rule, (span, dirs, what) in RULES.items():
+            n = span // 5; a = base[sc, SRC[rule]]
+            cs = np.concatenate([np.zeros((len(dates), 1)), np.cumsum(a, axis=1)], axis=1)
+            pad = np.concatenate([cs, np.repeat(cs[:, -1:], n, axis=1)], axis=1)
+            win = pad[:, n:n + NB] - cs[:, :NB]                       # soma da janela que começa em cada intervalo
+            wp = np.concatenate([np.zeros((len(dates), n - 1)), win], axis=1)
+            worst[(sc, rule)] = np.max(np.stack([wp[:, k:k + NB] for k in range(n)]), axis=0)
+    series = collections.defaultdict(dict)
+    for (c, ap, ad, wd, req), ds in want.items(): series[(c, ap, ad, req)].update(ds)
+    out = collections.defaultdict(list)
+    for (c, ap, ad, req), ds in series.items():
+        idx = np.array([di[x] for x in ds if x in di]); seats = max(ds.values() or [0])
+        if not len(idx): continue
+        t0 = (int(req[:2]) * 60 + int(req[2:])) // 5; lo = max(0, t0 - ALT_SPAN // 5); hi = min(NB - 1, t0 + ALT_SPAN // 5)
+        res = []
+        for sc in (0, 1):
+            bad = np.zeros((len(idx), hi - lo + 1), dtype=bool)
+            for rule, (span, dirs, what) in RULES.items():
+                if ad not in dirs: continue
+                bad |= worst[(sc, rule)][idx, lo:hi + 1] + (seats if what == 's' else 1) > CAP[rule] + 1e-9
+            cnt = [int(v) for v in bad.sum(axis=0)]
+            for j in range(len(cnt)):                 # 00h–06h locais: slots limitados pela lei do ruído, não se sugere
+                loc = ((lo + j) * 5 + night_off) % 1440
+                if loc < 360: cnt[j] = len(idx)
+            res.append(cnt)
+        out[(c, ap)].append([ad, req, len(ds), '%02d%02d' % divmod(lo * 5, 60), res[0], res[1]])
+    return {k: sorted(v) for k, v in out.items()}
 
 
 def main(season, ocs, oagf=None):
@@ -177,6 +231,8 @@ def main(season, ocs, oagf=None):
         k = (r['c'], r['a'])
         if k in blk and k not in done:
             r['blk'] = sorted(blk[k], key=lambda g: (g[1], g[0], g[2])); done.add(k)
+    alt = series_alt(want, held, 0 if '_LT' in os.path.basename(ocs).upper() else 60)
+    for r in d['r']: r.pop('alt', None)
     hs = collections.defaultdict(list)                # slots atribuídos: [voo, A/D, dia, 'HHMM' pedida, 'HHMM' atribuída, código, semanas]
     for (k, fl, ad, wd, rq, t, cc), m in hser.items(): hs[k].append([fl, ad, wd, rq, t, cc, m])
     for r in d['r']: r.pop('hs', None)
@@ -187,6 +243,7 @@ def main(season, ocs, oagf=None):
             if k in hmap and k not in seen and (r.get('k') or 'J') in pref:
                 r['hm'] = {ad: [''.join(row) for row in rows] for ad, rows in hmap[k].items() if any(ch != '.' for row in rows for ch in row)}; seen.add(k)
                 if hs.get(k): r['hs'] = sorted(hs[k], key=lambda h: (h[2], h[1], h[4]))
+                if alt.get(k): r['alt'] = alt[k]
     d['cap'] = CAP
     if sold is not None: d.setdefault('oag', {})['detail'] = 1
     json.dump(d, sys.stdout, ensure_ascii=False, separators=(',', ':'))
